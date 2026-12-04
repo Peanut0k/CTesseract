@@ -346,7 +346,7 @@ Known bootstrap limitations:
 - Trait/interface declarations do not implement dispatch or requirements.
 - Associated types are recorded syntactically but not resolved by type identities.
 - Arrays/indexing are not implemented.
-- Structs/classes are not implemented.
+- Nominal struct declarations and field diagnostics are implemented; struct construction and methods remain ahead.
 - For-loops are not implemented.
 - Match patterns are not implemented.
 - Optional/Result propagation is not implemented.

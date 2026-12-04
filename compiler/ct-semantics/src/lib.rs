@@ -35,6 +35,30 @@ pub fn check(program: &Program) -> SemanticsOutput {
         .map(|declaration| declaration.name.clone())
         .collect();
 
+    let mut struct_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for declaration in &program.structs {
+        if !struct_names.insert(declaration.name.clone()) {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT5011",
+                format!("duplicate struct '{}'", declaration.name),
+                Some(declaration.span),
+            ));
+        }
+        let mut field_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for field in &declaration.fields {
+            if !field_names.insert(field.name.clone()) {
+                checker.diagnostics.push(Diagnostic::error(
+                    "CT5012",
+                    format!(
+                        "duplicate field '{}' in struct '{}'",
+                        field.name, declaration.name
+                    ),
+                    Some(field.span),
+                ));
+            }
+        }
+    }
+
     let mut implementations: std::collections::HashSet<(String, String)> =
         std::collections::HashSet::new();
     for implementation in &program.impls {
@@ -847,6 +871,19 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
+        );
+    }
+
+    #[test]
+    fn reports_duplicate_nominal_struct_fields() {
+        let parsed = parse(FileId(0), "struct Vector2 { i32 x i32 x }");
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let checked = check(&parsed.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5012")
         );
     }
 

@@ -10,6 +10,7 @@ pub struct Program {
     pub traits: Vec<TraitDeclaration>,
     pub interfaces: Vec<InterfaceDeclaration>,
     pub impls: Vec<ImplDeclaration>,
+    pub structs: Vec<StructDeclaration>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
@@ -212,6 +213,7 @@ impl Parser {
         let mut traits = Vec::new();
         let mut interfaces = Vec::new();
         let mut impls = Vec::new();
+        let mut structs = Vec::new();
         self.skip_separators();
         while !self.at(&TokenKind::Eof) {
             if self.at(&TokenKind::Module) {
@@ -241,6 +243,10 @@ impl Parser {
                 if let Some(item) = self.impl_declaration() {
                     impls.push(item);
                 }
+            } else if self.at(&TokenKind::Struct) {
+                if let Some(item) = self.struct_declaration() {
+                    structs.push(item);
+                }
             } else {
                 self.error_here(
                     "CT2000",
@@ -257,6 +263,7 @@ impl Parser {
             traits,
             interfaces,
             impls,
+            structs,
         }
     }
 
@@ -454,6 +461,33 @@ impl Parser {
             trait_name,
             target,
             associated_bindings,
+            span: Span::new(self.file, start, end),
+        })
+    }
+    fn struct_declaration(&mut self) -> Option<StructDeclaration> {
+        let start = self.advance().span.start;
+        let name = self.identifier("expected a struct name")?;
+        self.skip_newlines();
+        self.expect(&TokenKind::LeftBrace, "expected opening brace for struct")?;
+        let mut fields = Vec::new();
+        self.skip_separators();
+        while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+            let field_start = self.current_span().start;
+            let ty = self.ty()?;
+            let field_name = self.identifier("expected a struct field name")?;
+            fields.push(StructField {
+                name: field_name,
+                ty,
+                span: Span::new(self.file, field_start, self.previous_span().end),
+            });
+            self.skip_separators();
+        }
+        let close = self.expect(&TokenKind::RightBrace, "expected closing brace for struct")?;
+        let end = close.span.end;
+        self.finish_declaration();
+        Some(StructDeclaration {
+            name,
+            fields,
             span: Span::new(self.file, start, end),
         })
     }
@@ -932,6 +966,20 @@ pub struct ImplDeclaration {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructField {
+    pub name: String,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructDeclaration {
+    pub name: String,
+    pub fields: Vec<StructField>,
+    pub span: Span,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1000,6 +1048,15 @@ impl Numeric for i32 { }",
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(result.program.impls.len(), 1);
         assert_eq!(result.program.impls[0].trait_name, "Numeric");
+    }
+
+    #[test]
+    fn parses_nominal_struct_declarations() {
+        let result = parse(FileId(0), "struct Vector2 { i32 x i32 y }");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.structs.len(), 1);
+        assert_eq!(result.program.structs[0].name, "Vector2");
+        assert_eq!(result.program.structs[0].fields.len(), 2);
     }
 
     #[test]
