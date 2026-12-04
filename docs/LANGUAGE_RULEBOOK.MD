@@ -1579,7 +1579,7 @@ As of the D1 and D2 planning baseline:
 | Developer toolchain | Bootstrap commands implemented |
 | IntelliJ plugin implementation | Planned |
 | v0.1 bootstrap release | Implemented |
-| v0.2 compiler hardening | In progress |
+| v0.2 compiler hardening | Implemented for bootstrap control flow, diagnostics, cache, and benchmarks |
 | Stable v1.0 release | Not released |
 
 The D1 specification and D2 implementation plan establish the authoritative design and engineering direction. D3 through D7 have produced a working bootstrap native compiler. It does not yet implement every language feature described in this rulebook.

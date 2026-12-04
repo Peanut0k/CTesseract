@@ -8,7 +8,7 @@ use ct_codegen::compile_native;
 use ct_diagnostics::Severity;
 use ct_parser::parse;
 use ct_semantics::check;
-use ct_source::SourceMap;
+use ct_source::{SourceCache, SourceMap};
 use ct_tir::verify;
 
 fn main() -> ExitCode {
@@ -98,9 +98,12 @@ fn source_action(path: &Path, mode: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let mut source_cache = SourceCache::default();
+    let cached = source_cache.get(path, source.clone());
+    let source = cached.text.as_ref();
     let mut sources = SourceMap::new();
-    let file_id = sources.add(path.to_path_buf(), source.clone());
-    let parsed = parse(file_id, &source);
+    let file_id = sources.add(path.to_path_buf(), source);
+    let parsed = parse(file_id, source);
     for diagnostic in &parsed.diagnostics {
         eprintln!("{}", diagnostic.render(&sources));
     }

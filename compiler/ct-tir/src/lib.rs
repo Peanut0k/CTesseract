@@ -182,3 +182,76 @@ fn verify_block(block: &TirBlock) -> bool {
         TirStatement::Break(_) | TirStatement::Continue(_) => true,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span() -> Span {
+        Span::empty(ct_source::FileId(0), 0)
+    }
+
+    fn bool_literal() -> TirExpr {
+        TirExpr::Literal {
+            value: TirLiteral::Boolean(true),
+            ty: Type::Bool,
+            span: span(),
+        }
+    }
+
+    #[test]
+    fn verifies_nested_control_flow() {
+        let nested = TirBlock {
+            statements: vec![TirStatement::If {
+                condition: bool_literal(),
+                then_block: TirBlock {
+                    statements: vec![],
+                    tail: None,
+                    ty: Type::Void,
+                    span: span(),
+                },
+                else_block: None,
+                span: span(),
+            }],
+            tail: None,
+            ty: Type::Void,
+            span: span(),
+        };
+        let program = TirProgram {
+            functions: vec![TirFunction {
+                name: "main".into(),
+                parameters: vec![],
+                return_type: Type::Void,
+                body: nested,
+                span: span(),
+            }],
+        };
+        assert!(verify(&program));
+    }
+
+    #[test]
+    fn rejects_never_expression_in_expression_statement() {
+        let program = TirProgram {
+            functions: vec![TirFunction {
+                name: "main".into(),
+                parameters: vec![],
+                return_type: Type::Void,
+                body: TirBlock {
+                    statements: vec![TirStatement::Expression {
+                        value: TirExpr::Literal {
+                            value: TirLiteral::Integer("0".into()),
+                            ty: Type::Never,
+                            span: span(),
+                        },
+                        span: span(),
+                    }],
+                    tail: None,
+                    ty: Type::Void,
+                    span: span(),
+                },
+                span: span(),
+            }],
+        };
+        assert!(!verify(&program));
+    }
+}

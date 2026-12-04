@@ -860,8 +860,9 @@ mod tests {
             let result = parse(FileId(0), source);
             assert!(
                 !result.diagnostics.is_empty()
-                    || result.program.functions.is_empty()
                     || !result.program.functions.is_empty()
+                    || source.is_empty(),
+                "malformed source returned without a diagnostic or recoverable AST: {source:?}"
             );
         }
     }
