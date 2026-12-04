@@ -83,9 +83,9 @@ impl Checker {
             .tail
             .as_ref()
             .and_then(|expr| self.check_expr(expr, &mut scope, &locals));
-        if !matches!(return_type, Type::Void)
+        if return_type != Type::Void
             && tail.is_none()
-            && !has_explicit_return(&function.body.statements)
+            && matches!(has_explicit_return(&function.body.statements), false)
         {
             self.diagnostics.push(Diagnostic::error(
                 "CT3003",
@@ -141,7 +141,7 @@ impl Checker {
                     initializer.ty().clone()
                 };
                 if initializer.ty() != &inferred
-                    && !compatible_assignment(initializer.ty(), &inferred)
+                    && matches!(compatible_assignment(initializer.ty(), &inferred), false)
                 {
                     self.diagnostics.push(Diagnostic::error(
                         "CT3004",
@@ -198,7 +198,7 @@ impl Checker {
                 if let Some(value) = &value {
                     if *return_type != Type::Void
                         && value.ty() != return_type
-                        && !compatible_assignment(value.ty(), return_type)
+                        && matches!(compatible_assignment(value.ty(), return_type), false)
                     {
                         self.diagnostics.push(Diagnostic::error(
                             "CT3005",
