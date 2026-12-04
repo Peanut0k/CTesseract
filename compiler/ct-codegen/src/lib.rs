@@ -10,8 +10,9 @@ pub struct CodegenOutput {
 }
 
 pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
-    let mut source =
-        String::from("#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n");
+    let mut source = String::from(
+        "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n\n",
+    );
     for function in &program.functions {
         write!(
             source,
@@ -197,10 +198,26 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
         TirExpr::Call {
             callee, arguments, ..
         } => {
-            let callee = match callee.as_ref() {
-                TirExpr::Name { name, .. } => c_name(name),
+            let callee_name = match callee.as_ref() {
+                TirExpr::Name { name, .. } => name.as_str(),
                 _ => return Err("only direct native calls are supported".into()),
             };
+            if callee_name == "print" || callee_name == "println" {
+                if arguments.len() != 1 {
+                    return Err(format!("{callee_name} expects exactly one argument"));
+                }
+                let argument = emit_expr(&arguments[0])?;
+                let format = match arguments[0].ty() {
+                    Type::String => "%s",
+                    Type::F32 | Type::F64 => "%g",
+                    Type::Bool => "%d",
+                    ty if ty.is_integer() => "%lld",
+                    _ => return Err(format!("{callee_name} cannot format this type")),
+                };
+                let newline = if callee_name == "println" { "\\n" } else { "" };
+                return Ok(format!("printf(\"{format}{newline}\", {argument})"));
+            }
+            let callee = c_name(callee_name);
             let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();
             Ok(format!("{callee}({})", arguments?.join(", ")))
         }

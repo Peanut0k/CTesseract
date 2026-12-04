@@ -27,6 +27,20 @@ cargo run -p ct -- examples/hello.ct
 cargo run -p ct -- check examples/hello.ct
 cargo run -p ct -- build examples/hello.ct
 cargo run -p ct -- run examples/hello.ct
+cargo run -p ct -- run examples/io.ct
 \`\`\`
 
 The CLI supports bootstrap parsing, semantic/type and TIR-H checks, and native Linux x86-64 executable generation for the implemented subset. Native code generation requires GCC. The LLVM backend will replace the isolated GCC lowering later.
+
+## Runtime and standard library status
+
+D5 bootstrap components now include:
+
+- `runtime/core`: runtime bootstrap configuration.
+- `runtime/memory`: allocation tracking foundation.
+- `std/core`: `Optional` and `Result` representations.
+- `std/strings`: UTF-8 byte and Unicode scalar counting.
+- `std/collections`: initial `Vector` alias and constructor.
+- `std/io`: Rust-side console abstractions plus native `print` and `println` lowering.
+
+These components are bootstrap foundations, not a complete implementation of the D1 standard library.

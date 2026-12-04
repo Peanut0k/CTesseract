@@ -55,6 +55,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ct-runtime-core"
+version = "0.1.0"
+
+[[package]]
+name = "ct-runtime-memory"
+version = "0.1.0"
+
+[[package]]
 name = "ct-semantics"
 version = "0.1.0"
 dependencies = [
@@ -68,6 +76,22 @@ dependencies = [
 
 [[package]]
 name = "ct-source"
+version = "0.1.0"
+
+[[package]]
+name = "ct-std-collections"
+version = "0.1.0"
+
+[[package]]
+name = "ct-std-core"
+version = "0.1.0"
+
+[[package]]
+name = "ct-std-io"
+version = "0.1.0"
+
+[[package]]
+name = "ct-std-strings"
 version = "0.1.0"
 
 [[package]]

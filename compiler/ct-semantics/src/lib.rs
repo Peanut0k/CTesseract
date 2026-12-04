@@ -15,7 +15,10 @@ pub struct SemanticsOutput {
 pub fn check(program: &Program) -> SemanticsOutput {
     let mut checker = Checker {
         diagnostics: Vec::new(),
-        functions: HashMap::new(),
+        functions: HashMap::from([
+            ("print".to_owned(), Type::Void),
+            ("println".to_owned(), Type::Void),
+        ]),
     };
     for function in &program.functions {
         let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);

@@ -11,6 +11,12 @@ members = [
     "compiler/ct-semantics",
     "compiler/ct-codegen",
     "compiler/ct-cli",
+    "runtime/core",
+    "runtime/memory",
+    "std/core",
+    "std/strings",
+    "std/collections",
+    "std/io",
 ]
 
 [workspace.package]
