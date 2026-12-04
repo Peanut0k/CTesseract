@@ -38,6 +38,36 @@ pub fn check(program: &Program) -> SemanticsOutput {
         std::collections::HashSet::new();
     for implementation in &program.impls {
         let target = format!("{:?}", implementation.target);
+        let mut binding_names = std::collections::HashSet::new();
+        if let Some(trait_decl) = program
+            .traits
+            .iter()
+            .find(|declaration| declaration.name == implementation.trait_name)
+        {
+            for (binding_name, _binding_ty) in &implementation.associated_bindings {
+                if !trait_decl
+                    .associated_types
+                    .iter()
+                    .any(|associated| associated == binding_name)
+                {
+                    checker.diagnostics.push(Diagnostic::error(
+                        "CT5008",
+                        format!(
+                            "trait '{}' has no associated type '{}'",
+                            implementation.trait_name, binding_name
+                        ),
+                        Some(implementation.span),
+                    ));
+                }
+                if !binding_names.insert(binding_name.clone()) {
+                    checker.diagnostics.push(Diagnostic::error(
+                        "CT5009",
+                        format!("duplicate binding for associated type '{}'", binding_name),
+                        Some(implementation.span),
+                    ));
+                }
+            }
+        }
         if !declared_traits.contains(&implementation.trait_name) {
             checker.diagnostics.push(Diagnostic::error(
                 "CT5006",
@@ -814,6 +844,35 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT3001")
+        );
+    }
+
+    #[test]
+    fn validates_associated_type_bindings() {
+        let unknown = parse(
+            FileId(0),
+            "trait Container { type Item }
+impl Container for i32 { type Other = i64 }",
+        );
+        let checked = check(&unknown.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5008")
+        );
+
+        let duplicate = parse(
+            FileId(0),
+            "trait Container { type Item }
+impl Container for i32 { type Item = i64 type Item = i32 }",
+        );
+        let checked = check(&duplicate.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5009")
         );
     }
 

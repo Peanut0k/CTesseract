@@ -3,7 +3,7 @@
 **Repository:** C Tesseract
 **Current branch:** `main`
 **Current release direction:** v0.3 type-system foundations
-**Last validated commit before this handoff:** `288d36a` plus implementation in progress
+**Current validated implementation:** associated-type binding validation
 **Implementation language:** Rust stable
 **Native backend:** GCC lowering to C for the Linux x86-64 bootstrap target
 **Authoritative design documents:**
@@ -76,7 +76,7 @@ Not implemented:
 - Full generic constraints and inference.
 - Trait implementation resolution.
 - Interface dynamic dispatch.
-- Associated-type resolution and equality.
+- Associated-type resolution and equality (basic binding validation implemented).
 - Generic associated types.
 - Trait defaults and GATs.
 - Variadic generics.

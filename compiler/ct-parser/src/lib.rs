@@ -424,14 +424,36 @@ impl Parser {
         self.expect(&TokenKind::For, "expected 'for' in trait implementation")?;
         let target = self.ty()?;
         self.skip_newlines();
+        let mut associated_bindings = Vec::new();
         if self.at(&TokenKind::LeftBrace) {
-            let _ = self.block();
+            self.advance();
+            self.skip_separators();
+            while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+                if self.at(&TokenKind::Type) {
+                    self.advance();
+                    if let Some(name) = self.identifier("expected associated type name") {
+                        self.expect(
+                            &TokenKind::Equal,
+                            "expected equals sign in associated type binding",
+                        )?;
+                        let ty = self.ty()?;
+                        associated_bindings.push((name, ty));
+                    }
+                } else {
+                    self.advance();
+                }
+                self.skip_separators();
+            }
+            if self.at(&TokenKind::RightBrace) {
+                self.advance();
+            }
         }
         let end = self.previous_span().end;
         self.finish_declaration();
         Some(ImplDeclaration {
             trait_name,
             target,
+            associated_bindings,
             span: Span::new(self.file, start, end),
         })
     }
@@ -906,6 +928,7 @@ pub struct InterfaceDeclaration {
 pub struct ImplDeclaration {
     pub trait_name: String,
     pub target: Type,
+    pub associated_bindings: Vec<(String, Type)>,
     pub span: Span,
 }
 
@@ -952,6 +975,19 @@ mod tests {
             result.program.traits[0].associated_types,
             vec!["Item".to_owned()]
         );
+    }
+
+    #[test]
+    fn parses_associated_type_bindings() {
+        let result = parse(
+            FileId(0),
+            "trait Container { type Item }
+impl Container for i32 { type Item = i64 }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.impls.len(), 1);
+        assert_eq!(result.program.impls[0].associated_bindings.len(), 1);
+        assert_eq!(result.program.impls[0].associated_bindings[0].0, "Item");
     }
 
     #[test]
