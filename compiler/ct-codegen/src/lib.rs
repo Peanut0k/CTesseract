@@ -198,6 +198,21 @@ fn emit_statement(
             }
             writeln!(source, "{pad}}}").unwrap();
         }
+        TirStatement::AssignMember {
+            object,
+            name,
+            value,
+            ..
+        } => {
+            writeln!(
+                source,
+                "{pad}({}).{} = {};",
+                emit_expr(object)?,
+                c_name(name),
+                emit_expr(value)?
+            )
+            .unwrap();
+        }
         TirStatement::Assign { name, value, .. } => {
             writeln!(source, "{pad}{} = {};", c_name(name), emit_expr(value)?).unwrap();
         }

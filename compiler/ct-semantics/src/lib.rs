@@ -471,6 +471,56 @@ impl Checker {
                 let body = self.check_block(body, scope, locals, return_type)?;
                 Some(TirStatement::Loop { body, span: *span })
             }
+            Statement::AssignMember {
+                object,
+                name,
+                value,
+                span,
+            } => {
+                let object = self.check_expr(object, scope, locals)?;
+                let value = self.check_expr(value, scope, locals)?;
+                if let Type::Named(struct_name) = object.ty() {
+                    if let Some(field_type) = self
+                        .declared_structs
+                        .get(struct_name)
+                        .and_then(|fields| fields.iter().find(|(field_name, _)| field_name == name))
+                        .map(|(_, ty)| ty)
+                    {
+                        if value.ty() != field_type
+                            && !compatible_assignment(value.ty(), field_type)
+                        {
+                            self.diagnostics.push(Diagnostic::error(
+                                "CT5014",
+                                format!(
+                                    "field '{}' has type {}, expected {}",
+                                    name,
+                                    type_name(value.ty()),
+                                    type_name(field_type)
+                                ),
+                                Some(*span),
+                            ));
+                        }
+                    } else {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT5015",
+                            format!("unknown field '{}'", name),
+                            Some(*span),
+                        ));
+                    }
+                } else {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT5016",
+                        "field assignment requires a nominal struct value",
+                        Some(*span),
+                    ));
+                }
+                Some(TirStatement::AssignMember {
+                    object,
+                    name: name.clone(),
+                    value,
+                    span: *span,
+                })
+            }
             Statement::Assign { name, value, span } => {
                 let binding = scope.binding(name);
                 if binding.is_none() {

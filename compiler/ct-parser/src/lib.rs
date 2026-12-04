@@ -96,6 +96,12 @@ pub enum Statement {
         value: Expr,
         span: Span,
     },
+    AssignMember {
+        object: Expr,
+        name: String,
+        value: Expr,
+        span: Span,
+    },
     Block(Block),
     Break(Span),
     Continue(Span),
@@ -718,6 +724,26 @@ impl Parser {
             let body = self.block()?;
             let span = Span::new(self.file, start, body.span.end);
             return Some(Statement::Loop { body, span });
+        }
+        if matches!(self.current().kind, TokenKind::Identifier(_)) {
+            let object = self.expression(0)?;
+            if matches!(&object, Expr::Member { .. }) && self.eat(&TokenKind::Equal).is_some() {
+                if let Expr::Member { object, name, span } = object {
+                    let value = self.expression(0)?;
+                    let end = value.span().end;
+                    return Some(Statement::AssignMember {
+                        object: *object,
+                        name,
+                        value,
+                        span: Span::new(self.file, span.start, end),
+                    });
+                }
+            }
+            let span = object.span();
+            return Some(Statement::Expression {
+                value: object,
+                span,
+            });
         }
         let value = self.expression(0)?;
         let span = value.span();

@@ -110,6 +110,12 @@ pub enum TirStatement {
         value: TirExpr,
         span: Span,
     },
+    AssignMember {
+        object: TirExpr,
+        name: String,
+        value: TirExpr,
+        span: Span,
+    },
     Expression {
         value: TirExpr,
         span: Span,
@@ -200,6 +206,9 @@ fn verify_block(block: &TirBlock) -> bool {
         } => condition.ty() == &Type::Bool && verify_block(body),
         TirStatement::Loop { body, .. } => verify_block(body),
         TirStatement::Assign { value, .. } => value.ty() != &Type::Never,
+        TirStatement::AssignMember { object, value, .. } => {
+            object.ty() != &Type::Never && value.ty() != &Type::Never
+        }
         TirStatement::Block(block) => verify_block(block),
         TirStatement::Break(_) | TirStatement::Continue(_) => true,
     })
