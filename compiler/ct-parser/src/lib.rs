@@ -865,4 +865,17 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn deterministic_parser_stress_tests() {
+        let alphabet = [
+            "{", "}", "(", ")", "[", "]", ";", "=", "é", "猫", "\0", "//", "/*",
+        ];
+        for length in 0..128 {
+            let mut source = String::new();
+            for index in 0..length {
+                source.push_str(alphabet[(index * 17 + length) % alphabet.len()]);
+            }
+            let _ = parse(FileId(0), &source);
+        }
+    }
 }

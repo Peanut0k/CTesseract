@@ -88,6 +88,50 @@ impl SourceMap {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CachedSource {
+    pub text: Arc<str>,
+    pub fingerprint: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct SourceCache {
+    entries: std::collections::HashMap<PathBuf, CachedSource>,
+}
+
+impl SourceCache {
+    pub fn get(&mut self, path: impl Into<PathBuf>, text: impl Into<Arc<str>>) -> CachedSource {
+        let path = path.into();
+        let text = text.into();
+        let fingerprint = fingerprint(text.as_ref());
+        if let Some(entry) = self.entries.get(&path) {
+            if entry.text.as_ref() == text.as_ref() {
+                return entry.clone();
+            }
+        }
+        let entry = CachedSource { text, fingerprint };
+        self.entries.insert(path, entry.clone());
+        entry
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+fn fingerprint(text: &str) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,5 +141,15 @@ mod tests {
         assert_eq!(file.slice(Span::new(FileId(0), 1, 3)), Some("é"));
         assert_eq!(file.line_column(3), Some((1, 3)));
         assert_eq!(file.line_column(4), Some((2, 1)));
+    }
+    #[test]
+    fn source_cache_detects_changes() {
+        let mut cache = SourceCache::default();
+        let first = cache.get("main.ct", "fn main() {}");
+        let unchanged = cache.get("main.ct", "fn main() {}");
+        let changed = cache.get("main.ct", "fn main() { return 1 }");
+        assert_eq!(first.fingerprint, unchanged.fingerprint);
+        assert_ne!(first.fingerprint, changed.fingerprint);
+        assert_eq!(cache.len(), 1);
     }
 }
