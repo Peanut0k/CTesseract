@@ -22,6 +22,7 @@ pub fn check(program: &Program) -> SemanticsOutput {
         declared_traits: std::collections::HashSet::new(),
         declared_interfaces: std::collections::HashSet::new(),
         associated_resolver: ct_types::AssociatedTypeResolver::default(),
+        declared_structs: std::collections::HashMap::new(),
     };
 
     let declared_traits: std::collections::HashSet<String> = program
@@ -57,6 +58,17 @@ pub fn check(program: &Program) -> SemanticsOutput {
                 ));
             }
         }
+    }
+
+    for declaration in &program.structs {
+        let fields = declaration
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), ast_type(&field.ty)))
+            .collect();
+        checker
+            .declared_structs
+            .insert(declaration.name.clone(), fields);
     }
 
     let mut implementations: std::collections::HashSet<(String, String)> =
@@ -145,6 +157,22 @@ pub fn check(program: &Program) -> SemanticsOutput {
     checker.declared_traits = declared_traits;
     checker.declared_interfaces = declared_interfaces;
     let mut tir = TirProgram::default();
+    for declaration in &program.structs {
+        let fields = declaration
+            .fields
+            .iter()
+            .map(|field| ct_tir::TirStructField {
+                name: field.name.clone(),
+                ty: ast_type(&field.ty),
+                span: field.span,
+            })
+            .collect();
+        tir.structs.push(ct_tir::TirStruct {
+            name: declaration.name.clone(),
+            fields,
+            span: declaration.span,
+        });
+    }
     for function in &program.functions {
         if let Some(function) = checker.check_function(function) {
             tir.functions.push(function);
@@ -161,6 +189,7 @@ struct Checker {
     functions: HashMap<String, Type>,
     declared_traits: std::collections::HashSet<String>,
     declared_interfaces: std::collections::HashSet<String>,
+    declared_structs: std::collections::HashMap<String, Vec<(String, Type)>>,
     associated_resolver: ct_types::AssociatedTypeResolver,
 }
 
@@ -661,14 +690,89 @@ impl Checker {
                     span: *span,
                 })
             }
-            Expr::Member { object, name, span } => {
-                let object = self.check_expr(object, scope, locals)?;
-                Some(TirExpr::Member {
-                    object: Box::new(object),
+            Expr::StructLiteral { name, fields, span } => {
+                let declared_fields = self.declared_structs.get(name).cloned();
+                if declared_fields.is_none() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT5013",
+                        format!("unknown struct '{}'", name),
+                        Some(*span),
+                    ));
+                }
+                let mut checked_fields = Vec::new();
+                for (field_name, field_expr) in fields {
+                    if let Some(field_type) = declared_fields.as_ref().and_then(|fields| {
+                        fields
+                            .iter()
+                            .find(|(candidate, _)| candidate == field_name)
+                            .map(|(_, ty)| ty)
+                    }) {
+                        let checked = self.check_expr(field_expr, scope, locals)?;
+                        if checked.ty() != field_type
+                            && !compatible_assignment(checked.ty(), field_type)
+                        {
+                            self.diagnostics.push(Diagnostic::error(
+                                "CT5014",
+                                format!(
+                                    "field '{}' has type {}, expected {}",
+                                    field_name,
+                                    type_name(checked.ty()),
+                                    type_name(field_type)
+                                ),
+                                Some(*span),
+                            ));
+                        }
+                        checked_fields.push((field_name.clone(), checked));
+                    } else if declared_fields.is_some() {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT5015",
+                            format!("unknown field '{}' in struct '{}'", field_name, name),
+                            Some(*span),
+                        ));
+                        let checked = self.check_expr(field_expr, scope, locals)?;
+                        checked_fields.push((field_name.clone(), checked));
+                    } else {
+                        let checked = self.check_expr(field_expr, scope, locals)?;
+                        checked_fields.push((field_name.clone(), checked));
+                    }
+                }
+                Some(TirExpr::StructLiteral {
                     name: name.clone(),
-                    ty: Type::Named("unknown".into()),
+                    fields: checked_fields,
+                    ty: Type::Named(name.clone()),
                     span: *span,
                 })
+            }
+            Expr::Member { object, name, span } => {
+                let object = self.check_expr(object, scope, locals)?;
+                let field_type = match object.ty() {
+                    Type::Named(struct_name) => self
+                        .declared_structs
+                        .get(struct_name)
+                        .and_then(|fields| fields.iter().find(|(field_name, _)| field_name == name))
+                        .map(|(_, ty)| ty.clone()),
+                    _ => None,
+                };
+                if let Some(field_type) = field_type {
+                    Some(TirExpr::Member {
+                        object: Box::new(object),
+                        name: name.clone(),
+                        ty: field_type,
+                        span: *span,
+                    })
+                } else {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT5015",
+                        format!("unknown field '{}'", name),
+                        Some(*span),
+                    ));
+                    Some(TirExpr::Member {
+                        object: Box::new(object),
+                        name: name.clone(),
+                        ty: Type::Error,
+                        span: *span,
+                    })
+                }
             }
         }
     }
@@ -871,6 +975,37 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
+        );
+    }
+
+    #[test]
+    fn validates_nominal_struct_literals() {
+        let valid = parse(
+            FileId(0),
+            "struct Vector2 { i32 x i32 y }
+fn main() { let p = Vector2 { x: 10, y: 20 } }",
+        );
+        let checked = check(&valid.program);
+        assert!(
+            !checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5013"
+                    || diagnostic.code == "CT5014"
+                    || diagnostic.code == "CT5015")
+        );
+
+        let unknown_field = parse(
+            FileId(0),
+            "struct Vector2 { i32 x i32 y }
+fn main() { let p = Vector2 { x: 10, z: 20 } }",
+        );
+        let checked = check(&unknown_field.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5015")
         );
     }
 

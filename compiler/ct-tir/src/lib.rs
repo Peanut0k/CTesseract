@@ -46,6 +46,12 @@ pub enum TirExpr {
         ty: Type,
         span: Span,
     },
+    StructLiteral {
+        name: String,
+        fields: Vec<(String, TirExpr)>,
+        ty: Type,
+        span: Span,
+    },
 }
 
 impl TirExpr {
@@ -56,7 +62,8 @@ impl TirExpr {
             | TirExpr::Unary { ty, .. }
             | TirExpr::Binary { ty, .. }
             | TirExpr::Call { ty, .. }
-            | TirExpr::Member { ty, .. } => ty,
+            | TirExpr::Member { ty, .. }
+            | TirExpr::StructLiteral { ty, .. } => ty,
         }
     }
 }
@@ -121,6 +128,20 @@ pub struct TirBlock {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct TirStructField {
+    pub name: String,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirStruct {
+    pub name: String,
+    pub fields: Vec<TirStructField>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirParameter {
     pub name: String,
     pub ty: Type,
@@ -138,6 +159,7 @@ pub struct TirFunction {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TirProgram {
+    pub structs: Vec<TirStruct>,
     pub functions: Vec<TirFunction>,
 }
 
@@ -218,6 +240,7 @@ mod tests {
             span: span(),
         };
         let program = TirProgram {
+            structs: vec![],
             functions: vec![TirFunction {
                 name: "main".into(),
                 parameters: vec![],
@@ -232,6 +255,7 @@ mod tests {
     #[test]
     fn rejects_never_expression_in_expression_statement() {
         let program = TirProgram {
+            structs: vec![],
             functions: vec![TirFunction {
                 name: "main".into(),
                 parameters: vec![],

@@ -1,0 +1,10 @@
+struct Vector2 {
+    i32 x
+    i32 y
+}
+
+fn main() -> i32 {
+    let p = Vector2 { x: 10, y: 20 }
+    println(p.x + p.y)
+    return 0
+}

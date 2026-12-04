@@ -128,6 +128,11 @@ pub enum Expr {
         name: String,
         span: Span,
     },
+    StructLiteral {
+        name: String,
+        fields: Vec<(String, Expr)>,
+        span: Span,
+    },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOperator {
@@ -169,7 +174,8 @@ impl Expr {
             Self::Unary { span, .. }
             | Self::Binary { span, .. }
             | Self::Call { span, .. }
-            | Self::Member { span, .. } => *span,
+            | Self::Member { span, .. }
+            | Self::StructLiteral { span, .. } => *span,
         }
     }
 }
@@ -784,7 +790,37 @@ impl Parser {
     fn prefix(&mut self) -> Option<Expr> {
         let token = self.advance();
         match token.kind {
-            TokenKind::Identifier(name) => Some(Expr::Name(name, token.span)),
+            TokenKind::Identifier(name) => {
+                if self.at(&TokenKind::LeftBrace) {
+                    self.advance();
+                    let mut fields = Vec::new();
+                    self.skip_separators();
+                    while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+                        let field_name = self.identifier("expected struct field name")?;
+                        self.expect(
+                            &TokenKind::Colon,
+                            "expected colon before struct field value",
+                        )?;
+                        let value = self.expression(0)?;
+                        fields.push((field_name, value));
+                        self.skip_separators();
+                        if self.eat(&TokenKind::Comma).is_some() {
+                            self.skip_separators();
+                        }
+                    }
+                    let close = self.expect(
+                        &TokenKind::RightBrace,
+                        "expected closing brace for struct literal",
+                    )?;
+                    Some(Expr::StructLiteral {
+                        name,
+                        fields,
+                        span: Span::new(self.file, token.span.start, close.span.end),
+                    })
+                } else {
+                    Some(Expr::Name(name, token.span))
+                }
+            }
             TokenKind::Integer(value) => Some(Expr::Integer(value, token.span)),
             TokenKind::Float(value) => Some(Expr::Float(value, token.span)),
             TokenKind::String(value) => Some(Expr::String(value, token.span)),
@@ -1014,6 +1050,17 @@ mod tests {
         assert_eq!(result.program.imports.len(), 1);
         assert_eq!(result.program.functions.len(), 1);
     }
+    #[test]
+    fn parses_nominal_struct_literals() {
+        let result = parse(
+            FileId(0),
+            "struct Vector2 { i32 x i32 y }
+fn main() { let p = Vector2 { x: 10, y: 20 } }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.structs.len(), 1);
+    }
+
     #[test]
     fn parses_associated_type_declarations() {
         let result = parse(FileId(0), "trait Container { type Item }");

@@ -13,6 +13,17 @@ pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
     let mut source = String::from(
         "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n\n",
     );
+    for declaration in &program.structs {
+        writeln!(source, "typedef struct {{").unwrap();
+        for field in &declaration.fields {
+            writeln!(source, "    {} {};", c_type(&field.ty), c_name(&field.name)).unwrap();
+        }
+        writeln!(source, "}} {};", c_name(&declaration.name)).unwrap();
+    }
+    if !program.structs.is_empty() {
+        source.push('\n');
+    }
+
     for function in &program.functions {
         write!(
             source,
@@ -274,31 +285,47 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
             let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();
             Ok(format!("{callee}({})", arguments?.join(", ")))
         }
-        TirExpr::Member { .. } => {
-            Err("member expressions are not supported by the native bootstrap backend".into())
+        TirExpr::Member { object, name, .. } => {
+            Ok(format!("({}).{}", emit_expr(object)?, c_name(name)))
+        }
+        TirExpr::StructLiteral { name, fields, .. } => {
+            let mut output = format!("({}){{", c_name(name));
+            for (index, (field_name, field_value)) in fields.iter().enumerate() {
+                if index > 0 {
+                    output.push_str(", ");
+                }
+                output.push_str(&format!(
+                    ".{} = {}",
+                    c_name(field_name),
+                    emit_expr(field_value)?
+                ));
+            }
+            output.push('}');
+            Ok(output)
         }
     }
 }
 
-fn c_type(ty: &Type) -> &str {
+fn c_type(ty: &Type) -> String {
     match ty {
-        Type::Void => "void",
-        Type::Bool => "bool",
-        Type::I8 => "int8_t",
-        Type::I16 => "int16_t",
-        Type::I32 => "int32_t",
-        Type::I64 => "int64_t",
-        Type::I128 => "__int128",
-        Type::U8 => "uint8_t",
-        Type::U16 => "uint16_t",
-        Type::U32 => "uint32_t",
-        Type::U64 => "uint64_t",
-        Type::U128 => "unsigned __int128",
-        Type::F32 => "float",
-        Type::F64 => "double",
-        Type::String => "const char*",
-        Type::Never => "void",
-        _ => "void",
+        Type::Void => "void".into(),
+        Type::Bool => "bool".into(),
+        Type::I8 => "int8_t".into(),
+        Type::I16 => "int16_t".into(),
+        Type::I32 => "int32_t".into(),
+        Type::I64 => "int64_t".into(),
+        Type::I128 => "__int128".into(),
+        Type::U8 => "uint8_t".into(),
+        Type::U16 => "uint16_t".into(),
+        Type::U32 => "uint32_t".into(),
+        Type::U64 => "uint64_t".into(),
+        Type::U128 => "unsigned __int128".into(),
+        Type::F32 => "float".into(),
+        Type::F64 => "double".into(),
+        Type::String => "const char*".into(),
+        Type::Named(name) => c_name(name),
+        Type::Never => "void".into(),
+        _ => "void".into(),
     }
 }
 
