@@ -92,3 +92,7 @@ D7 validation establishes the first native bootstrap release baseline:
 - Native Linux x86-64 execution requires GCC in the current environment.
 
 The v0.1 release implements the documented bootstrap subset. Full D1 classes, complete ownership, generics, async/concurrency, macros, GC, LLVM, JVM, .NET, GPU, and the complete standard library remain future milestones.
+
+## v0.2 compiler hardening
+
+v0.2 is in progress. Implemented hardening now includes bootstrap `if/else`, `while`, `loop`, assignment, recursive TIR block verification, dedicated condition assignment diagnostics, conformance fixtures, and compiler benchmark infrastructure. Remaining v0.2 work is incremental build validation, lexer/parser fuzz coverage, and a complete documented regression suite.

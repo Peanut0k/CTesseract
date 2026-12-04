@@ -1,4 +1,5 @@
 fn main() -> i32 {
     let answer: i32 = 40 + 2
-    return answer
+    println(answer)
+    return 0
 }

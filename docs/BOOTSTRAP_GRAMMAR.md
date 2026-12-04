@@ -71,7 +71,7 @@ The initial expression parser supports:
 - Calls and member access
 - *, /, %, +, -, shifts, comparisons, equality, bitwise operators, &&, ||, and ??
 
-Binary operators use a Pratt parser with an explicit precedence table. Assignment, indexing, ranges, lambdas, casts, object construction, and pattern matching are not yet implemented.
+Binary operators use a Pratt parser with an explicit precedence table. Simple mutable variable assignment and bootstrap `if`, `else`, `while`, `loop`, `break`, and `continue` statements are implemented. Indexing, ranges, lambdas, casts, object construction, pattern matching, full generics, and advanced ownership operations are not yet implemented.
 
 ## Lexical baseline
 
@@ -84,4 +84,4 @@ Binary operators use a Pratt parser with an explicit precedence table. Assignmen
 
 ## Deliberately deferred
 
-The bootstrap frontend does not yet implement structs/classes/interfaces/impl blocks, control-flow statements, patterns, macros, attributes, full type syntax, complete contextual newline rules, or semantic validation. Their absence is an implementation boundary, not a change to the language design.
+The bootstrap frontend does not yet implement structs/classes/interfaces/impl blocks, patterns, macros, attributes, full type syntax, complete contextual newline rules, arrays, full generics, or ownership-dependent type relationships. Control-flow statements, assignment, local semantic/type checking, TIR-H construction, and native bootstrap code generation are implemented for their documented subset. These boundaries are implementation status, not changes to the language design.

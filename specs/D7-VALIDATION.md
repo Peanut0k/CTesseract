@@ -14,3 +14,14 @@ A v0.1 bootstrap release requires:
 ## Scope
 
 The v0.1 release is a bootstrap compiler, not complete D1 or D2 feature coverage. Advanced classes, full ownership, generics, async, macros, GC, LLVM, JVM, .NET, and GPU targets remain outside the v0.1 acceptance scope.
+
+## v0.2 Compiler Hardening Acceptance
+
+v0.2 requires:
+
+- Stable control-flow parsing and native lowering for `if/else`, `while`, `loop`, `break`, and `continue`.
+- Recursive TIR verification for nested blocks and control-flow branches.
+- Dedicated diagnostics for invalid condition assignment and mutability violations.
+- Positive and negative conformance fixtures for control flow.
+- Deterministic lexer/parser benchmark baselines.
+- Reproducible workspace and integration tests.

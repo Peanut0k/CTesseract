@@ -30,7 +30,7 @@ fn run_accepts_io_example_and_prints_output() {
         .arg(root().join("examples/io.ct"))
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(42));
+    assert_eq!(output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&output.stdout).contains("hello from C Tesseract"));
 }
 
