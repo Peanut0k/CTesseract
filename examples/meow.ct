@@ -1,0 +1,10 @@
+fn main() -> i32 {
+  let x = 52
+  let y = 65
+  if x + y > 100 {
+    println(x + y)
+  } else {
+    println(x * y)
+  }
+  return 0
+}

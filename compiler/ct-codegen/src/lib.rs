@@ -134,7 +134,7 @@ fn emit_statement(
                 emit_statement(source, statement, indent + 1)?;
             }
             if let Some(tail) = &block.tail {
-                writeln!(source, "{}{}", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
+                writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
             }
             writeln!(source, "{pad}}}").unwrap();
         }
@@ -150,11 +150,17 @@ fn emit_statement(
             for statement in &then_block.statements {
                 emit_statement(source, statement, indent + 1)?;
             }
+            if let Some(tail) = &then_block.tail {
+                writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
+            }
             writeln!(source, "{pad}}}").unwrap();
             if let Some(else_block) = else_block {
                 writeln!(source, "{pad}else {{").unwrap();
                 for statement in &else_block.statements {
                     emit_statement(source, statement, indent + 1)?;
+                }
+                if let Some(tail) = &else_block.tail {
+                    writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
                 }
                 writeln!(source, "{pad}}}").unwrap();
             }
@@ -166,12 +172,18 @@ fn emit_statement(
             for statement in &body.statements {
                 emit_statement(source, statement, indent + 1)?;
             }
+            if let Some(tail) = &body.tail {
+                writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
+            }
             writeln!(source, "{pad}}}").unwrap();
         }
         TirStatement::Loop { body, .. } => {
             writeln!(source, "{pad}for (;;) {{").unwrap();
             for statement in &body.statements {
                 emit_statement(source, statement, indent + 1)?;
+            }
+            if let Some(tail) = &body.tail {
+                writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
             }
             writeln!(source, "{pad}}}").unwrap();
         }
@@ -249,7 +261,10 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
                     Type::String => "%s",
                     Type::F32 | Type::F64 => "%g",
                     Type::Bool => "%d",
-                    ty if ty.is_integer() => "%lld",
+                    Type::I8 | Type::I16 | Type::I32 => "%d",
+                    Type::I64 | Type::I128 => "%lld",
+                    Type::U8 | Type::U16 | Type::U32 => "%u",
+                    Type::U64 | Type::U128 => "%llu",
                     _ => return Err(format!("{callee_name} cannot format this type")),
                 };
                 let newline = if callee_name == "println" { "\\n" } else { "" };
