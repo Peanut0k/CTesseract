@@ -18,9 +18,11 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Check formatting
+      - name: Format Rust sources
         run: cargo fmt --all
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --workspace
+      - name: Smoke-test the CLI
+        run: cargo run -p ct -- examples/hello.ct
