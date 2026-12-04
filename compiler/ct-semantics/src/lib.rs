@@ -157,6 +157,8 @@ pub fn check(program: &Program) -> SemanticsOutput {
     checker.declared_traits = declared_traits;
     checker.declared_interfaces = declared_interfaces;
     let mut tir = TirProgram::default();
+    tir.constructors.clear();
+    tir.destructors.clear();
     for declaration in &program.structs {
         let fields = declaration
             .fields
@@ -664,13 +666,20 @@ impl Checker {
                             Type::Error
                         },
                     ),
-                    UnaryOperator::Borrow => (
-                        "&",
-                        Type::Reference {
-                            mutable: false,
-                            inner: Box::new(operand.ty().clone()),
-                        },
-                    ),
+                    UnaryOperator::Borrow => {
+                        if let TirExpr::Name { name, .. } = &operand {
+                            if let Err(diagnostic) = scope.borrow_immutable(name, *span) {
+                                self.diagnostics.push(diagnostic);
+                            }
+                        }
+                        (
+                            "&",
+                            Type::Reference {
+                                mutable: false,
+                                inner: Box::new(operand.ty().clone()),
+                            },
+                        )
+                    }
                 };
                 if matches!(ty, Type::Error) {
                     self.diagnostics.push(Diagnostic::error(

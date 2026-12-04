@@ -126,6 +126,20 @@ pub enum TirStatement {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct TirDestructor {
+    pub owner: String,
+    pub cleanup: Vec<TirStatement>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirConstructor {
+    pub owner: String,
+    pub initialized_fields: Vec<String>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirBlock {
     pub statements: Vec<TirStatement>,
     pub tail: Option<TirExpr>,
@@ -166,6 +180,8 @@ pub struct TirFunction {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TirProgram {
     pub structs: Vec<TirStruct>,
+    pub constructors: Vec<TirConstructor>,
+    pub destructors: Vec<TirDestructor>,
     pub functions: Vec<TirFunction>,
 }
 
@@ -250,6 +266,8 @@ mod tests {
         };
         let program = TirProgram {
             structs: vec![],
+            constructors: vec![],
+            destructors: vec![],
             functions: vec![TirFunction {
                 name: "main".into(),
                 parameters: vec![],
@@ -265,6 +283,8 @@ mod tests {
     fn rejects_never_expression_in_expression_statement() {
         let program = TirProgram {
             structs: vec![],
+            constructors: vec![],
+            destructors: vec![],
             functions: vec![TirFunction {
                 name: "main".into(),
                 parameters: vec![],

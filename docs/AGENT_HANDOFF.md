@@ -341,7 +341,7 @@ Known bootstrap limitations:
 
 - Integer overflow is not fully lowered as a safe checked-arithmetic runtime failure.
 - Native object representation is not the normative final ABI.
-- Ownership checking is limited.
+- Ownership checking now includes partial field moves, immutable/mutable borrow conflict checks, and Shared/Weak strong/weak count foundations.
 - Generic constraints are syntax/semantic validation foundations, not specialization.
 - Trait/interface declarations do not implement dispatch or requirements.
 - Associated types are recorded syntactically but not resolved by type identities.

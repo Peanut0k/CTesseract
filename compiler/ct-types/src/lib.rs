@@ -21,6 +21,8 @@ pub enum Type {
     String,
     Named(String),
     Reference { mutable: bool, inner: Box<Type> },
+    Shared(Box<Type>),
+    Weak(Box<Type>),
     Generic(String),
     Error,
 }
