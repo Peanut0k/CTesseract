@@ -14,7 +14,7 @@ Current frontend pipeline:
 - Recursive-descent parser with a Pratt expression parser
 - Minimal ct command-line frontend
 
-The current parser is a bootstrap subset, not a complete implementation of the D1 language specification. See the [bootstrap grammar](docs/BOOTSTRAP_GRAMMAR.md) and [compiler architecture](docs/COMPILER_ARCHITECTURE.md).
+The current frontend is a bootstrap subset, not a complete implementation of the D1 language specification. It now includes basic name/type checking and typed TIR-H construction. See the [bootstrap grammar](docs/BOOTSTRAP_GRAMMAR.md) and [compiler architecture](docs/COMPILER_ARCHITECTURE.md).
 
 ## Build
 
@@ -24,6 +24,9 @@ Requires a current stable Rust toolchain.
 cargo build --workspace
 cargo test --workspace
 cargo run -p ct -- examples/hello.ct
+cargo run -p ct -- check examples/hello.ct
+cargo run -p ct -- build examples/hello.ct
+cargo run -p ct -- run examples/hello.ct
 \`\`\`
 
-The CLI currently parses source files. It does not yet type-check, generate machine code, or execute programs.
+The CLI supports bootstrap parsing, semantic/type and TIR-H checks, and native Linux x86-64 executable generation for the implemented subset. Native code generation requires GCC. The LLVM backend will replace the isolated GCC lowering later.

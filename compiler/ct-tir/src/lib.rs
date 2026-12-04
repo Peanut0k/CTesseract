@@ -1,0 +1,140 @@
+use ct_source::Span;
+use ct_types::Type;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TirLiteral {
+    Integer(String),
+    Float(String),
+    String(String),
+    Boolean(bool),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TirExpr {
+    Literal {
+        value: TirLiteral,
+        ty: Type,
+        span: Span,
+    },
+    Name {
+        name: String,
+        ty: Type,
+        span: Span,
+    },
+    Unary {
+        operator: String,
+        operand: Box<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
+    Binary {
+        left: Box<TirExpr>,
+        operator: String,
+        right: Box<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
+    Call {
+        callee: Box<TirExpr>,
+        arguments: Vec<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
+    Member {
+        object: Box<TirExpr>,
+        name: String,
+        ty: Type,
+        span: Span,
+    },
+}
+
+impl TirExpr {
+    pub fn ty(&self) -> &Type {
+        match self {
+            TirExpr::Literal { ty, .. }
+            | TirExpr::Name { ty, .. }
+            | TirExpr::Unary { ty, .. }
+            | TirExpr::Binary { ty, .. }
+            | TirExpr::Call { ty, .. }
+            | TirExpr::Member { ty, .. } => ty,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirLet {
+    pub name: String,
+    pub mutable: bool,
+    pub ty: Type,
+    pub value: TirExpr,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TirStatement {
+    Let(TirLet),
+    Const {
+        name: String,
+        ty: Type,
+        value: TirExpr,
+        span: Span,
+    },
+    Return {
+        value: Option<TirExpr>,
+        span: Span,
+    },
+    Expression {
+        value: TirExpr,
+        span: Span,
+    },
+    Block(TirBlock),
+    Break(Span),
+    Continue(Span),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirBlock {
+    pub statements: Vec<TirStatement>,
+    pub tail: Option<TirExpr>,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirParameter {
+    pub name: String,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirFunction {
+    pub name: String,
+    pub parameters: Vec<TirParameter>,
+    pub return_type: Type,
+    pub body: TirBlock,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TirProgram {
+    pub functions: Vec<TirFunction>,
+}
+
+pub fn verify(program: &TirProgram) -> bool {
+    program.functions.iter().all(|function| {
+        function
+            .body
+            .statements
+            .iter()
+            .all(|statement| match statement {
+                TirStatement::Let(binding) => binding.ty != Type::Never,
+                TirStatement::Const { ty, .. } => *ty != Type::Never,
+                TirStatement::Return { value, .. } => {
+                    value.as_ref().is_none_or(|expr| expr.ty() != &Type::Never)
+                }
+                TirStatement::Expression { value, .. } => value.ty() != &Type::Never,
+                _ => true,
+            })
+    })
+}

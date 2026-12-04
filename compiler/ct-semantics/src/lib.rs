@@ -1,0 +1,585 @@
+use std::collections::HashMap;
+
+use ct_diagnostics::Diagnostic;
+use ct_ownership::OwnershipScope;
+use ct_parser::{BinaryOperator, Expr, Program, Statement, Type as AstType, UnaryOperator};
+use ct_tir::{TirBlock, TirExpr, TirFunction, TirParameter, TirProgram, TirStatement};
+use ct_types::Type;
+
+#[derive(Debug)]
+pub struct SemanticsOutput {
+    pub tir: TirProgram,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+pub fn check(program: &Program) -> SemanticsOutput {
+    let mut checker = Checker {
+        diagnostics: Vec::new(),
+        functions: HashMap::new(),
+    };
+    for function in &program.functions {
+        let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);
+        if checker
+            .functions
+            .insert(function.name.clone(), return_type)
+            .is_some()
+        {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT3001",
+                format!("duplicate function '{}'", function.name),
+                Some(function.span),
+            ));
+        }
+    }
+    let mut tir = TirProgram::default();
+    for function in &program.functions {
+        if let Some(function) = checker.check_function(function) {
+            tir.functions.push(function);
+        }
+    }
+    SemanticsOutput {
+        tir,
+        diagnostics: checker.diagnostics,
+    }
+}
+
+struct Checker {
+    diagnostics: Vec<Diagnostic>,
+    functions: HashMap<String, Type>,
+}
+
+impl Checker {
+    fn check_function(&mut self, function: &ct_parser::Function) -> Option<TirFunction> {
+        let mut scope = OwnershipScope::default();
+        let mut locals = HashMap::new();
+        for parameter in &function.parameters {
+            if locals
+                .insert(parameter.name.clone(), ast_type(&parameter.ty))
+                .is_some()
+            {
+                self.diagnostics.push(Diagnostic::error(
+                    "CT3002",
+                    format!("duplicate parameter '{}'", parameter.name),
+                    Some(parameter.span),
+                ));
+            }
+            scope.declare(parameter.name.clone(), false, parameter.span);
+        }
+        let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);
+        let mut statements = Vec::new();
+        for statement in &function.body.statements {
+            statements.extend(self.check_statement(
+                statement,
+                &mut scope,
+                &mut locals,
+                &return_type,
+            ));
+        }
+        let tail = function
+            .body
+            .tail
+            .as_ref()
+            .and_then(|expr| self.check_expr(expr, &mut scope, &locals, &return_type));
+        if !matches!(return_type, Type::Void) {
+            if tail.is_none() && !has_explicit_return(&function.body.statements) {
+                self.diagnostics.push(Diagnostic::error(
+                    "CT3003",
+                    format!(
+                        "function '{}' does not return a value of type {}",
+                        function.name,
+                        type_name(&return_type)
+                    ),
+                    Some(function.body.span),
+                ));
+            }
+        }
+        Some(TirFunction {
+            name: function.name.clone(),
+            parameters: function
+                .parameters
+                .iter()
+                .map(|parameter| TirParameter {
+                    name: parameter.name.clone(),
+                    ty: ast_type(&parameter.ty),
+                    span: parameter.span,
+                })
+                .collect(),
+            return_type: return_type.clone(),
+            body: TirBlock {
+                statements,
+                tail,
+                ty: return_type,
+                span: function.body.span,
+            },
+            span: function.span,
+        })
+    }
+
+    fn check_statement(
+        &mut self,
+        statement: &Statement,
+        scope: &mut OwnershipScope,
+        locals: &mut HashMap<String, Type>,
+        return_type: &Type,
+    ) -> Option<TirStatement> {
+        match statement {
+            Statement::Let {
+                mutable,
+                name,
+                ty,
+                value,
+                span,
+            } => {
+                let initializer = self.check_expr(value, scope, locals, return_type)?;
+                let inferred = if let Some(ty) = ty {
+                    ast_type(ty)
+                } else {
+                    initializer.ty().clone()
+                };
+                if initializer.ty() != &inferred
+                    && !compatible_assignment(initializer.ty(), &inferred)
+                {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3004",
+                        format!(
+                            "cannot initialize {} with {}",
+                            type_name(&inferred),
+                            type_name(initializer.ty())
+                        ),
+                        Some(*span),
+                    ));
+                }
+                if locals.insert(name.clone(), inferred.clone()).is_some() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3002",
+                        format!("duplicate local variable '{name}'"),
+                        Some(*span),
+                    ));
+                }
+                scope.declare(name.clone(), *mutable, *span);
+                Some(TirStatement::Let(ct_tir::TirLet {
+                    name: name.clone(),
+                    mutable: *mutable,
+                    ty: inferred,
+                    value: initializer,
+                    span: *span,
+                }))
+            }
+            Statement::Const {
+                name,
+                ty,
+                value,
+                span,
+            } => {
+                let value_tir = self.check_expr(value, scope, locals, return_type)?;
+                let inferred = ty.as_ref().map_or_else(|| value_tir.ty().clone(), ast_type);
+                if locals.insert(name.clone(), inferred.clone()).is_some() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3002",
+                        format!("duplicate constant '{name}'"),
+                        Some(*span),
+                    ));
+                }
+                Some(TirStatement::Const {
+                    name: name.clone(),
+                    ty: inferred,
+                    value: value_tir,
+                    span: *span,
+                })
+            }
+            Statement::Return { value, span } => {
+                let value = value
+                    .as_ref()
+                    .and_then(|expr| self.check_expr(expr, scope, locals, return_type));
+                if let Some(value) = &value {
+                    if *return_type != Type::Void
+                        && value.ty() != return_type
+                        && !compatible_assignment(value.ty(), return_type)
+                    {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT3005",
+                            format!(
+                                "return value has type {}, expected {}",
+                                type_name(value.ty()),
+                                type_name(return_type)
+                            ),
+                            Some(*span),
+                        ));
+                    }
+                } else if *return_type != Type::Void {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3005",
+                        format!("missing return value of type {}", type_name(return_type)),
+                        Some(*span),
+                    ));
+                }
+                Some(TirStatement::Return { value, span: *span })
+            }
+            Statement::Expression { value, span } => self
+                .check_expr(value, scope, locals, return_type)
+                .map(|value| TirStatement::Expression { value, span: *span }),
+            Statement::Block(block) => {
+                let mut nested_locals = locals.clone();
+                let mut nested_scope = OwnershipScope::default();
+                let mut statements = Vec::new();
+                for statement in &block.statements {
+                    statements.extend(self.check_statement(
+                        statement,
+                        &mut nested_scope,
+                        &mut nested_locals,
+                        return_type,
+                    ));
+                }
+                let tail = block.tail.as_ref().and_then(|expr| {
+                    self.check_expr(expr, &mut nested_scope, &nested_locals, return_type)
+                });
+                let ty = tail.as_ref().map_or(Type::Void, |expr| expr.ty().clone());
+                Some(TirStatement::Block(TirBlock {
+                    statements,
+                    tail,
+                    ty,
+                    span: block.span,
+                }))
+            }
+            Statement::Break(span) => Some(TirStatement::Break(*span)),
+            Statement::Continue(span) => Some(TirStatement::Continue(*span)),
+        }
+    }
+
+    fn check_expr(
+        &mut self,
+        expr: &Expr,
+        scope: &mut OwnershipScope,
+        locals: &HashMap<String, Type>,
+        return_type: &Type,
+    ) -> Option<TirExpr> {
+        match expr {
+            Expr::Name(name, span) => {
+                if let Ok(binding) = scope.use_binding(name, *span) {
+                    let ty = locals
+                        .get(name)
+                        .cloned()
+                        .unwrap_or(Type::Named(name.clone()));
+                    let _ = binding;
+                    Some(TirExpr::Name {
+                        name: name.clone(),
+                        ty,
+                        span: *span,
+                    })
+                } else if let Some(ty) = locals.get(name) {
+                    Some(TirExpr::Name {
+                        name: name.clone(),
+                        ty: ty.clone(),
+                        span: *span,
+                    })
+                } else if let Some(ty) = self.functions.get(name) {
+                    Some(TirExpr::Name {
+                        name: name.clone(),
+                        ty: ty.clone(),
+                        span: *span,
+                    })
+                } else {
+                    let diagnostic = Diagnostic::error(
+                        "CT3006",
+                        format!("cannot find value '{name}' in this scope"),
+                        Some(*span),
+                    );
+                    self.diagnostics.push(diagnostic);
+                    Some(TirExpr::Name {
+                        name: name.clone(),
+                        ty: Type::Error,
+                        span: *span,
+                    })
+                }
+            }
+            Expr::Integer(value, span) => {
+                if value.replace('_', "").parse::<i32>().is_err() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3007",
+                        "integer literal cannot be represented by i32",
+                        Some(*span),
+                    ));
+                }
+                Some(TirExpr::Literal {
+                    value: ct_tir::TirLiteral::Integer(value.replace('_', "")),
+                    ty: Type::I32,
+                    span: *span,
+                })
+            }
+            Expr::Float(value, span) => Some(TirExpr::Literal {
+                value: ct_tir::TirLiteral::Float(value.clone()),
+                ty: Type::F64,
+                span: *span,
+            }),
+            Expr::String(value, span) => Some(TirExpr::Literal {
+                value: ct_tir::TirLiteral::String(value.clone()),
+                ty: Type::String,
+                span: *span,
+            }),
+            Expr::Boolean(value, span) => Some(TirExpr::Literal {
+                value: ct_tir::TirLiteral::Boolean(*value),
+                ty: Type::Bool,
+                span: *span,
+            }),
+            Expr::Unary {
+                operator,
+                operand,
+                span,
+            } => {
+                let operand = self.check_expr(operand, scope, locals, return_type)?;
+                let (text, ty) = match operator {
+                    UnaryOperator::Negate => (
+                        "-",
+                        if operand.ty().is_numeric() {
+                            operand.ty().clone()
+                        } else {
+                            Type::Error
+                        },
+                    ),
+                    UnaryOperator::Not => (
+                        "!",
+                        if operand.ty() == &Type::Bool {
+                            Type::Bool
+                        } else {
+                            Type::Error
+                        },
+                    ),
+                    UnaryOperator::BitNot => (
+                        "~",
+                        if operand.ty().is_integer() {
+                            operand.ty().clone()
+                        } else {
+                            Type::Error
+                        },
+                    ),
+                    UnaryOperator::Borrow => (
+                        "&",
+                        Type::Reference {
+                            mutable: false,
+                            inner: Box::new(operand.ty().clone()),
+                        },
+                    ),
+                };
+                if matches!(ty, Type::Error) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3008",
+                        "invalid unary operator operand",
+                        Some(*span),
+                    ));
+                }
+                Some(TirExpr::Unary {
+                    operator: text.into(),
+                    operand: Box::new(operand),
+                    ty,
+                    span: *span,
+                })
+            }
+            Expr::Binary {
+                left,
+                operator,
+                right,
+                span,
+            } => {
+                let left = self.check_expr(left, scope, locals, return_type)?;
+                let right = self.check_expr(right, scope, locals, return_type)?;
+                let text = format!("{:?}", operator);
+                let ty = binary_type(operator, left.ty(), right.ty());
+                if matches!(ty, Type::Error) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3009",
+                        "invalid binary operator operands",
+                        Some(*span),
+                    ));
+                }
+                Some(TirExpr::Binary {
+                    left: Box::new(left),
+                    operator: text,
+                    right: Box::new(right),
+                    ty,
+                    span: *span,
+                })
+            }
+            Expr::Call {
+                callee,
+                arguments,
+                span,
+            } => {
+                let callee = self.check_expr(callee, scope, locals, return_type)?;
+                let mut checked_arguments = Vec::new();
+                for argument in arguments {
+                    if let Some(argument) = self.check_expr(argument, scope, locals, return_type) {
+                        checked_arguments.push(argument);
+                    }
+                }
+                if let TirExpr::Name { name, .. } = &callee {
+                    if let Some(function_type) = self.functions.get(name).cloned() {
+                        return Some(TirExpr::Call {
+                            callee: Box::new(callee),
+                            arguments: checked_arguments,
+                            ty: function_type,
+                            span: *span,
+                        });
+                    }
+                }
+                Some(TirExpr::Call {
+                    callee: Box::new(callee),
+                    arguments: checked_arguments,
+                    ty: Type::Void,
+                    span: *span,
+                })
+            }
+            Expr::Member { object, name, span } => {
+                let object = self.check_expr(object, scope, locals, return_type)?;
+                Some(TirExpr::Member {
+                    object: Box::new(object),
+                    name: name.clone(),
+                    ty: Type::Named("unknown".into()),
+                    span: *span,
+                })
+            }
+        }
+    }
+}
+
+fn ast_type(ty: &AstType) -> Type {
+    match ty {
+        AstType::Named { path, arguments } => {
+            if arguments.is_empty() {
+                Type::from_name(path.last().map_or("", String::as_str))
+            } else {
+                Type::Named(format!(
+                    "{}<{}>",
+                    path.last().map_or("", String::as_str),
+                    arguments.len()
+                ))
+            }
+        }
+        AstType::Reference { mutable, inner } => Type::Reference {
+            mutable: *mutable,
+            inner: Box::new(ast_type(inner)),
+        },
+    }
+}
+
+fn binary_type(operator: &BinaryOperator, left: &Type, right: &Type) -> Type {
+    use BinaryOperator::*;
+    match operator {
+        LogicalAnd | LogicalOr => {
+            if left == &Type::Bool && right == &Type::Bool {
+                Type::Bool
+            } else {
+                Type::Error
+            }
+        }
+        Equal | NotEqual => {
+            if left != &Type::Error
+                && right != &Type::Error
+                && (left == right || left.is_numeric() && right.is_numeric())
+            {
+                Type::Bool
+            } else {
+                Type::Error
+            }
+        }
+        Less | LessEqual | Greater | GreaterEqual => {
+            if left.is_numeric() && right.is_numeric() {
+                Type::Bool
+            } else {
+                Type::Error
+            }
+        }
+        Coalesce => {
+            if left == right {
+                left.clone()
+            } else {
+                Type::Error
+            }
+        }
+        _ => {
+            if left.is_numeric() && right.is_numeric() {
+                if matches!(operator, Divide | Remainder) {
+                    left.clone()
+                } else if left == right {
+                    left.clone()
+                } else {
+                    numeric_common(left, right)
+                }
+            } else if matches!(operator, BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight)
+                && left.is_integer()
+                && right.is_integer()
+            {
+                left.clone()
+            } else {
+                Type::Error
+            }
+        }
+    }
+}
+
+fn numeric_common(left: &Type, right: &Type) -> Type {
+    if matches!(left, Type::F64 | Type::F32) || matches!(right, Type::F64 | Type::F32) {
+        Type::F64
+    } else {
+        left.clone()
+    }
+}
+
+fn compatible_assignment(source: &Type, target: &Type) -> bool {
+    source == target
+        || source == &Type::I32 && target.is_numeric()
+        || source == &Type::F64 && target == &Type::F32
+}
+
+fn type_name(ty: &Type) -> String {
+    format!("{ty:?}").to_lowercase()
+}
+
+fn has_explicit_return(statements: &[Statement]) -> bool {
+    statements
+        .iter()
+        .any(|statement| matches!(statement, Statement::Return { .. }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ct_parser::parse;
+    use ct_source::FileId;
+
+    #[test]
+    fn infers_local_and_returns_typed_tir() {
+        let parsed = parse(
+            FileId(0),
+            "fn main() -> i32 {\n let answer: i32 = 40 + 2\n return answer\n}",
+        );
+        assert!(parsed.diagnostics.is_empty());
+        let checked = check(&parsed.program);
+        assert!(checked.diagnostics.is_empty(), "{:?}", checked.diagnostics);
+        assert_eq!(checked.tir.functions.len(), 1);
+        assert!(ct_tir::verify(&checked.tir));
+    }
+
+    #[test]
+    fn reports_unknown_names() {
+        let parsed = parse(FileId(0), "fn main() -> i32 { missing }");
+        let checked = check(&parsed.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT3006")
+        );
+    }
+
+    #[test]
+    fn reports_duplicate_functions() {
+        let parsed = parse(FileId(0), "fn main() {} fn main() {}");
+        let checked = check(&parsed.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT3001")
+        );
+    }
+}

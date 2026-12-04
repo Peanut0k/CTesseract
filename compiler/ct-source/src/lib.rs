@@ -14,10 +14,18 @@ pub struct Span {
 }
 
 impl Span {
-    pub const fn new(file: FileId, start: u32, end: u32) -> Self { Self { file, start, end } }
-    pub const fn empty(file: FileId, at: u32) -> Self { Self::new(file, at, at) }
-    pub const fn len(self) -> u32 { self.end - self.start }
-    pub const fn is_empty(self) -> bool { self.start == self.end }
+    pub const fn new(file: FileId, start: u32, end: u32) -> Self {
+        Self { file, start, end }
+    }
+    pub const fn empty(file: FileId, at: u32) -> Self {
+        Self::new(file, at, at)
+    }
+    pub const fn len(self) -> u32 {
+        self.end - self.start
+    }
+    pub const fn is_empty(self) -> bool {
+        self.start == self.end
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -29,17 +37,27 @@ pub struct SourceFile {
 
 impl SourceFile {
     pub fn new(id: FileId, path: impl Into<PathBuf>, text: impl Into<Arc<str>>) -> Self {
-        Self { id, path: path.into(), text: text.into() }
+        Self {
+            id,
+            path: path.into(),
+            text: text.into(),
+        }
     }
-    pub fn text(&self) -> &str { &self.text }
+    pub fn text(&self) -> &str {
+        &self.text
+    }
     pub fn slice(&self, span: Span) -> Option<&str> {
-        if span.file != self.id { return None; }
+        if span.file != self.id {
+            return None;
+        }
         self.text.get(span.start as usize..span.end as usize)
     }
     /// Returns a one-based line and column. Columns count Unicode scalar values.
     pub fn line_column(&self, byte_offset: u32) -> Option<(usize, usize)> {
         let offset = byte_offset as usize;
-        if offset > self.text.len() || !self.text.is_char_boundary(offset) { return None; }
+        if offset > self.text.len() || !self.text.is_char_boundary(offset) {
+            return None;
+        }
         let prefix = &self.text[..offset];
         let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
         let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
@@ -49,17 +67,25 @@ impl SourceFile {
 }
 
 #[derive(Debug, Default)]
-pub struct SourceMap { files: Vec<SourceFile> }
+pub struct SourceMap {
+    files: Vec<SourceFile>,
+}
 
 impl SourceMap {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn add(&mut self, path: impl Into<PathBuf>, text: impl Into<Arc<str>>) -> FileId {
         let id = FileId(self.files.len() as u32);
         self.files.push(SourceFile::new(id, path, text));
         id
     }
-    pub fn get(&self, id: FileId) -> Option<&SourceFile> { self.files.get(id.0 as usize) }
-    pub fn files(&self) -> &[SourceFile] { &self.files }
+    pub fn get(&self, id: FileId) -> Option<&SourceFile> {
+        self.files.get(id.0 as usize)
+    }
+    pub fn files(&self) -> &[SourceFile] {
+        &self.files
+    }
 }
 
 #[cfg(test)]

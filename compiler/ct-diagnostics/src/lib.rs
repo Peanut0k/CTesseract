@@ -1,7 +1,11 @@
 use ct_source::{SourceMap, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Severity { Error, Warning, Note }
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -13,14 +17,26 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     pub fn error(code: &'static str, message: impl Into<String>, span: Option<Span>) -> Self {
-        Self { severity: Severity::Error, code, message: message.into(), span }
+        Self {
+            severity: Severity::Error,
+            code,
+            message: message.into(),
+            span,
+        }
     }
     pub fn warning(code: &'static str, message: impl Into<String>, span: Option<Span>) -> Self {
-        Self { severity: Severity::Warning, code, message: message.into(), span }
+        Self {
+            severity: Severity::Warning,
+            code,
+            message: message.into(),
+            span,
+        }
     }
     pub fn render(&self, sources: &SourceMap) -> String {
         let severity = match self.severity {
-            Severity::Error => "error", Severity::Warning => "warning", Severity::Note => "note",
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Note => "note",
         };
         let mut output = format!("{severity}[{}]: {}", self.code, self.message);
         if let Some(span) = self.span {

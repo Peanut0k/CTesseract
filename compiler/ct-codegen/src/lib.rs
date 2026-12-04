@@ -1,0 +1,270 @@
+use std::fmt::Write as _;
+use std::process::Command;
+
+use ct_tir::{TirExpr, TirLiteral, TirProgram, TirStatement};
+use ct_types::Type;
+
+#[derive(Debug, Clone)]
+pub struct CodegenOutput {
+    pub source: String,
+}
+
+pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
+    let mut source =
+        String::from("#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n\n");
+    for function in &program.functions {
+        write!(
+            source,
+            "{} {}(",
+            c_type(&function.return_type),
+            c_name(&function.name)
+        )
+        .unwrap();
+        for (index, parameter) in function.parameters.iter().enumerate() {
+            if index > 0 {
+                source.push_str(", ");
+            }
+            write!(
+                source,
+                "{} {}",
+                c_type(&parameter.ty),
+                c_name(&parameter.name)
+            )
+            .unwrap();
+        }
+        source.push_str(") {\n");
+        for statement in &function.body.statements {
+            emit_statement(&mut source, statement, 1)?;
+        }
+        if let Some(tail) = &function.body.tail {
+            let expression = emit_expr(tail)?;
+            writeln!(source, "    return {expression};").unwrap();
+        }
+        writeln!(source, "}}").unwrap();
+    }
+
+    if let Some(main) = program
+        .functions
+        .iter()
+        .find(|function| function.name == "main")
+    {
+        let ct_main = c_name("main");
+        if main.return_type == Type::I32 {
+            write!(
+                source,
+                "\nint main(void) {{\n    return (int){ct_main}();\n}}\n"
+            )
+            .unwrap();
+        } else {
+            write!(
+                source,
+                "\nint main(void) {{\n    {ct_main}();\n    return 0;\n}}\n"
+            )
+            .unwrap();
+        }
+    }
+    Ok(CodegenOutput { source })
+}
+
+pub fn compile_native(program: &TirProgram, output: &std::path::Path) -> Result<(), String> {
+    let generated = generate(program)?;
+    let directory = output.parent().unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let c_path = output.with_extension("ct.c");
+    std::fs::write(&c_path, generated.source).map_err(|error| error.to_string())?;
+    let status = Command::new("gcc")
+        .arg("-std=c11")
+        .arg("-O0")
+        .arg("-o")
+        .arg(output)
+        .arg(&c_path)
+        .status()
+        .map_err(|error| format!("could not run gcc: {error}"))?;
+    let success = status.success();
+    let _ = std::fs::remove_file(&c_path);
+    if !success {
+        return Err("native compilation failed".into());
+    }
+    Ok(())
+}
+
+fn emit_statement(
+    source: &mut String,
+    statement: &TirStatement,
+    indent: usize,
+) -> Result<(), String> {
+    let pad = "  ".repeat(indent);
+    match statement {
+        TirStatement::Let(binding) => {
+            let value = emit_expr(&binding.value)?;
+            writeln!(
+                source,
+                "{pad}{} {} = {value};",
+                c_type(&binding.ty),
+                c_name(&binding.name)
+            )
+            .unwrap();
+        }
+        TirStatement::Const {
+            name, ty, value, ..
+        } => {
+            let value = emit_expr(value)?;
+            writeln!(
+                source,
+                "{pad}const {} {} = {value};",
+                c_type(ty),
+                c_name(name)
+            )
+            .unwrap();
+        }
+        TirStatement::Return { value, .. } => {
+            if let Some(value) = value {
+                writeln!(source, "{pad}return {};", emit_expr(value)?).unwrap();
+            } else {
+                writeln!(source, "{pad}return;").unwrap();
+            }
+        }
+        TirStatement::Expression { value, .. } => {
+            writeln!(source, "{pad}{};", emit_expr(value)?).unwrap();
+        }
+        TirStatement::Block(block) => {
+            writeln!(source, "{pad}{{").unwrap();
+            for statement in &block.statements {
+                emit_statement(source, statement, indent + 1)?;
+            }
+            if let Some(tail) = &block.tail {
+                writeln!(source, "{}{}", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
+            }
+            writeln!(source, "{pad}}}").unwrap();
+        }
+        TirStatement::Break(_) => writeln!(source, "{pad}break;").unwrap(),
+        TirStatement::Continue(_) => writeln!(source, "{pad}continue;").unwrap(),
+    }
+    Ok(())
+}
+
+fn emit_expr(expression: &TirExpr) -> Result<String, String> {
+    match expression {
+        TirExpr::Literal { value, .. } => Ok(match value {
+            TirLiteral::Integer(value) => value.clone(),
+            TirLiteral::Float(value) => value.clone(),
+            TirLiteral::Boolean(value) => {
+                if *value {
+                    "true".into()
+                } else {
+                    "false".into()
+                }
+            }
+            TirLiteral::String(value) => format!("\"{}\"", escape_c_string(value)),
+        }),
+        TirExpr::Name { name, .. } => Ok(c_name(name)),
+        TirExpr::Unary {
+            operator, operand, ..
+        } => Ok(format!("({operator}{})", emit_expr(operand)?)),
+        TirExpr::Binary {
+            left,
+            operator,
+            right,
+            ..
+        } => {
+            let operator = match operator.as_str() {
+                "Add" => "+",
+                "Subtract" => "-",
+                "Multiply" => "*",
+                "Divide" => "/",
+                "Remainder" => "%",
+                "Equal" => "==",
+                "NotEqual" => "!=",
+                "Less" => "<",
+                "LessEqual" => "<=",
+                "Greater" => ">",
+                "GreaterEqual" => ">=",
+                "LogicalAnd" => "&&",
+                "LogicalOr" => "||",
+                "BitAnd" => "&",
+                "BitOr" => "|",
+                "BitXor" => "^",
+                "ShiftLeft" => "<<",
+                "ShiftRight" => ">>",
+                other => return Err(format!("unsupported operator for native lowering: {other}")),
+            };
+            Ok(format!(
+                "({} {operator} {})",
+                emit_expr(left)?,
+                emit_expr(right)?
+            ))
+        }
+        TirExpr::Call {
+            callee, arguments, ..
+        } => {
+            let callee = match callee.as_ref() {
+                TirExpr::Name { name, .. } => c_name(name),
+                _ => return Err("only direct native calls are supported".into()),
+            };
+            let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();
+            Ok(format!("{callee}({})", arguments?.join(", ")))
+        }
+        TirExpr::Member { .. } => {
+            Err("member expressions are not supported by the native bootstrap backend".into())
+        }
+    }
+}
+
+fn c_type(ty: &Type) -> &str {
+    match ty {
+        Type::Void => "void",
+        Type::Bool => "bool",
+        Type::I8 => "int8_t",
+        Type::I16 => "int16_t",
+        Type::I32 => "int32_t",
+        Type::I64 => "int64_t",
+        Type::I128 => "__int128",
+        Type::U8 => "uint8_t",
+        Type::U16 => "uint16_t",
+        Type::U32 => "uint32_t",
+        Type::U64 => "uint64_t",
+        Type::U128 => "unsigned __int128",
+        Type::F32 => "float",
+        Type::F64 => "double",
+        Type::String => "const char*",
+        Type::Never => "void",
+        _ => "void",
+    }
+}
+
+fn c_name(name: &str) -> String {
+    let mut output = String::from("ct_");
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() || character == '_' {
+            output.push(character);
+        } else {
+            output.push('_');
+        }
+    }
+    output
+}
+
+fn escape_c_string(value: &str) -> String {
+    let mut escaped = String::new();
+    for character in value.chars() {
+        match character {
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_c_strings() {
+        assert_eq!(escape_c_string("a\nb"), "a\\nb");
+    }
+}

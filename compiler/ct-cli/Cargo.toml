@@ -13,6 +13,9 @@ path = "src/main.rs"
 ct-source = { path = "../ct-source" }
 ct-diagnostics = { path = "../ct-diagnostics" }
 ct-parser = { path = "../ct-parser" }
+ct-semantics = { path = "../ct-semantics" }
+ct-tir = { path = "../ct-tir" }
+ct-codegen = { path = "../ct-codegen" }
 
 [lints]
 workspace = true
