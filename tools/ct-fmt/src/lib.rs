@@ -29,3 +29,16 @@ pub fn format_file(path: impl AsRef<Path>) -> Result<bool, String> {
     std::fs::write(path, formatted).map_err(|error| error.to_string())?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_indentation_and_trims_surrounding_whitespace() {
+        assert_eq!(
+            format_source("  fn main() {  \n    return 0\n}"),
+            "  fn main() {\n    return 0\n}\n"
+        );
+    }
+}

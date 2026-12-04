@@ -82,19 +82,20 @@ impl Checker {
             .body
             .tail
             .as_ref()
-            .and_then(|expr| self.check_expr(expr, &mut scope, &locals, &return_type));
-        if !matches!(return_type, Type::Void) {
-            if tail.is_none() && !has_explicit_return(&function.body.statements) {
-                self.diagnostics.push(Diagnostic::error(
-                    "CT3003",
-                    format!(
-                        "function '{}' does not return a value of type {}",
-                        function.name,
-                        type_name(&return_type)
-                    ),
-                    Some(function.body.span),
-                ));
-            }
+            .and_then(|expr| self.check_expr(expr, &mut scope, &locals));
+        if !matches!(return_type, Type::Void)
+            && tail.is_none()
+            && !has_explicit_return(&function.body.statements)
+        {
+            self.diagnostics.push(Diagnostic::error(
+                "CT3003",
+                format!(
+                    "function '{}' does not return a value of type {}",
+                    function.name,
+                    type_name(&return_type)
+                ),
+                Some(function.body.span),
+            ));
         }
         Some(TirFunction {
             name: function.name.clone(),
@@ -133,7 +134,7 @@ impl Checker {
                 value,
                 span,
             } => {
-                let initializer = self.check_expr(value, scope, locals, return_type)?;
+                let initializer = self.check_expr(value, scope, locals)?;
                 let inferred = if let Some(ty) = ty {
                     ast_type(ty)
                 } else {
@@ -174,7 +175,7 @@ impl Checker {
                 value,
                 span,
             } => {
-                let value_tir = self.check_expr(value, scope, locals, return_type)?;
+                let value_tir = self.check_expr(value, scope, locals)?;
                 let inferred = ty.as_ref().map_or_else(|| value_tir.ty().clone(), ast_type);
                 if locals.insert(name.clone(), inferred.clone()).is_some() {
                     self.diagnostics.push(Diagnostic::error(
@@ -193,7 +194,7 @@ impl Checker {
             Statement::Return { value, span } => {
                 let value = value
                     .as_ref()
-                    .and_then(|expr| self.check_expr(expr, scope, locals, return_type));
+                    .and_then(|expr| self.check_expr(expr, scope, locals));
                 if let Some(value) = &value {
                     if *return_type != Type::Void
                         && value.ty() != return_type
@@ -219,7 +220,7 @@ impl Checker {
                 Some(TirStatement::Return { value, span: *span })
             }
             Statement::Expression { value, span } => self
-                .check_expr(value, scope, locals, return_type)
+                .check_expr(value, scope, locals)
                 .map(|value| TirStatement::Expression { value, span: *span }),
             Statement::Block(block) => {
                 let mut nested_locals = locals.clone();
@@ -233,9 +234,10 @@ impl Checker {
                         return_type,
                     ));
                 }
-                let tail = block.tail.as_ref().and_then(|expr| {
-                    self.check_expr(expr, &mut nested_scope, &nested_locals, return_type)
-                });
+                let tail = block
+                    .tail
+                    .as_ref()
+                    .and_then(|expr| self.check_expr(expr, &mut nested_scope, &nested_locals));
                 let ty = tail.as_ref().map_or(Type::Void, |expr| expr.ty().clone());
                 Some(TirStatement::Block(TirBlock {
                     statements,
@@ -254,7 +256,6 @@ impl Checker {
         expr: &Expr,
         scope: &mut OwnershipScope,
         locals: &HashMap<String, Type>,
-        return_type: &Type,
     ) -> Option<TirExpr> {
         match expr {
             Expr::Name(name, span) => {
@@ -329,7 +330,7 @@ impl Checker {
                 operand,
                 span,
             } => {
-                let operand = self.check_expr(operand, scope, locals, return_type)?;
+                let operand = self.check_expr(operand, scope, locals)?;
                 let (text, ty) = match operator {
                     UnaryOperator::Negate => (
                         "-",
@@ -383,8 +384,8 @@ impl Checker {
                 right,
                 span,
             } => {
-                let left = self.check_expr(left, scope, locals, return_type)?;
-                let right = self.check_expr(right, scope, locals, return_type)?;
+                let left = self.check_expr(left, scope, locals)?;
+                let right = self.check_expr(right, scope, locals)?;
                 let text = format!("{:?}", operator);
                 let ty = binary_type(operator, left.ty(), right.ty());
                 if matches!(ty, Type::Error) {
@@ -407,10 +408,10 @@ impl Checker {
                 arguments,
                 span,
             } => {
-                let callee = self.check_expr(callee, scope, locals, return_type)?;
+                let callee = self.check_expr(callee, scope, locals)?;
                 let mut checked_arguments = Vec::new();
                 for argument in arguments {
-                    if let Some(argument) = self.check_expr(argument, scope, locals, return_type) {
+                    if let Some(argument) = self.check_expr(argument, scope, locals) {
                         checked_arguments.push(argument);
                     }
                 }
@@ -432,7 +433,7 @@ impl Checker {
                 })
             }
             Expr::Member { object, name, span } => {
-                let object = self.check_expr(object, scope, locals, return_type)?;
+                let object = self.check_expr(object, scope, locals)?;
                 Some(TirExpr::Member {
                     object: Box::new(object),
                     name: name.clone(),
@@ -500,9 +501,7 @@ fn binary_type(operator: &BinaryOperator, left: &Type, right: &Type) -> Type {
         }
         _ => {
             if left.is_numeric() && right.is_numeric() {
-                if matches!(operator, Divide | Remainder) {
-                    left.clone()
-                } else if left == right {
+                if matches!(operator, Divide | Remainder) || left == right {
                     left.clone()
                 } else {
                     numeric_common(left, right)

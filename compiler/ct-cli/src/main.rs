@@ -23,21 +23,21 @@ fn main() -> ExitCode {
             &args
                 .get(1)
                 .cloned()
-                .map_or_else(|| project_entry(), PathBuf::from),
+                .map_or_else(project_entry, PathBuf::from),
             "check",
         ),
         "build" => source_action(
             &args
                 .get(1)
                 .cloned()
-                .map_or_else(|| project_entry(), PathBuf::from),
+                .map_or_else(project_entry, PathBuf::from),
             "build",
         ),
         "run" => source_action(
             &args
                 .get(1)
                 .cloned()
-                .map_or_else(|| project_entry(), PathBuf::from),
+                .map_or_else(project_entry, PathBuf::from),
             "run",
         ),
         "new" => init_project(args.get(1).map(String::as_str).unwrap_or("hello")),
@@ -50,7 +50,7 @@ fn main() -> ExitCode {
             args.get(1)
                 .map_or_else(|| PathBuf::from("."), PathBuf::from),
         ),
-        "doc" => doc_action(args.get(1).map_or_else(|| project_entry(), PathBuf::from)),
+        "doc" => doc_action(args.get(1).map_or_else(project_entry, PathBuf::from)),
         "clean" => clean_action(
             args.get(1)
                 .map_or_else(|| PathBuf::from("."), PathBuf::from),

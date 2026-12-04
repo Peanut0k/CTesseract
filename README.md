@@ -69,3 +69,16 @@ cargo run -p ct -- fmt
 cargo run -p ct -- doc
 cargo run -p ct -- clean
 \`\`\`
+
+## C Tesseract v0.1 bootstrap release
+
+D7 validation establishes the first native bootstrap release baseline:
+
+- Rust workspace formatting and tests are required in CI.
+- Clippy checks all workspace targets with warnings denied.
+- Frontend and native executable smoke tests run from `.ct` examples.
+- Conformance sources live under `tests/conformance/`.
+- Negative diagnostic sources live under `tests/diagnostics/`.
+- Native Linux x86-64 execution requires GCC in the current environment.
+
+The v0.1 release implements the documented bootstrap subset. Full D1 classes, complete ownership, generics, async/concurrency, macros, GC, LLVM, JVM, .NET, GPU, and the complete standard library remain future milestones.

@@ -1,0 +1,4 @@
+fn broken() -> i32 {
+    let value: i32 = true
+    return value
+}
