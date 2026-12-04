@@ -176,9 +176,9 @@ impl Parser {
         self.skip_separators();
         while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
             let statement = self.statement()?;
-            let terminated = self.skip_separators();
+            let (terminated, explicit_semicolon) = self.skip_statement_separators();
             if let Statement::Expression { value, .. } = statement {
-                if self.at(&TokenKind::RightBrace) && !terminated { tail = Some(value); break; }
+                if self.at(&TokenKind::RightBrace) && !explicit_semicolon { tail = Some(value); break; }
                 let span = value.span();
                 statements.push(Statement::Expression { value, span });
             } else {
@@ -346,11 +346,17 @@ impl Parser {
     }
     fn skip_newlines(&mut self) { while self.at(&TokenKind::Newline) { self.advance(); } }
     fn skip_separators(&mut self) -> bool {
+        self.skip_statement_separators().0
+    }
+    fn skip_statement_separators(&mut self) -> (bool, bool) {
         let mut found = false;
+        let mut explicit_semicolon = false;
         while self.at(&TokenKind::Newline) || self.at(&TokenKind::Semicolon) {
-            self.advance(); found = true;
+            if self.at(&TokenKind::Semicolon) { explicit_semicolon = true; }
+            self.advance();
+            found = true;
         }
-        found
+        (found, explicit_semicolon)
     }
     fn finish_declaration(&mut self) { self.skip_separators(); }
     fn error_here(&mut self, code: &'static str, message: &'static str) {
@@ -381,6 +387,12 @@ mod tests {
         assert_eq!(result.program.functions.len(), 1);
         assert_eq!(result.program.functions[0].name, "main");
         assert_eq!(result.program.functions[0].body.statements.len(), 2);
+    }
+    #[test]
+    fn preserves_a_tail_expression_before_a_closing_brace_on_the_next_line() {
+        let result = parse(FileId(0), "fn value() -> i32 {\n 42\n}\n");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert!(result.program.functions[0].body.tail.is_some());
     }
     #[test]
     fn parses_module_imports_and_generic_parameter_types() {
