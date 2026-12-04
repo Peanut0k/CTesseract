@@ -34,6 +34,32 @@ pub fn check(program: &Program) -> SemanticsOutput {
         .map(|declaration| declaration.name.clone())
         .collect();
 
+    let mut implementations: std::collections::HashSet<(String, String)> =
+        std::collections::HashSet::new();
+    for implementation in &program.impls {
+        let target = format!("{:?}", implementation.target);
+        if !declared_traits.contains(&implementation.trait_name) {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT5006",
+                format!(
+                    "unknown trait '{}' in implementation",
+                    implementation.trait_name
+                ),
+                Some(implementation.span),
+            ));
+        }
+        if !implementations.insert((implementation.trait_name.clone(), target.clone())) {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT5007",
+                format!(
+                    "duplicate implementation of trait '{}' for {}",
+                    implementation.trait_name, target
+                ),
+                Some(implementation.span),
+            ));
+        }
+    }
+
     for function in &program.functions {
         let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);
         if checker
@@ -737,6 +763,45 @@ mod tests {
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT3006")
+        );
+    }
+
+    #[test]
+    fn validates_v03_trait_implementations() {
+        let valid = parse(
+            FileId(0),
+            "trait Numeric {}
+impl Numeric for i32 { }",
+        );
+        let checked = check(&valid.program);
+        assert!(
+            !checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5006" || diagnostic.code == "CT5007")
+        );
+
+        let unknown = parse(FileId(0), "impl Missing for i32 { }");
+        let checked = check(&unknown.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5006")
+        );
+
+        let duplicate = parse(
+            FileId(0),
+            "trait Numeric {}
+impl Numeric for i32 { }
+impl Numeric for i32 { }",
+        );
+        let checked = check(&duplicate.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5007")
         );
     }
 

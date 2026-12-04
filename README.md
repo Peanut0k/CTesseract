@@ -99,4 +99,4 @@ v0.2 is in progress. Implemented hardening now includes bootstrap `if/else`, `wh
 
 ## v0.3 type-system foundations
 
-v0.3 is in progress. The compiler now recognizes trait/interface declarations, generic `where` constraints, and trait associated-type names. `ct-types` provides constraint identities, structural compatibility, associated-type metadata, and conversion ranking. Full associated-type resolution, generic associated types, trait defaults, overload specialization, and structural adaptation remain future v0.3 work.
+v0.3 is in progress. The compiler now recognizes trait/interface declarations, generic `where` constraints, and trait associated-type names. `ct-types` provides constraint identities, structural compatibility, associated-type metadata, and conversion ranking. Basic trait implementation validation and generic type-environment substitution are also implemented. Full associated-type resolution, generic associated types, trait defaults, overload specialization, and structural adaptation remain future v0.3 work.

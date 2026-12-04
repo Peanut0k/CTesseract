@@ -9,6 +9,7 @@ pub struct Program {
     pub functions: Vec<Function>,
     pub traits: Vec<TraitDeclaration>,
     pub interfaces: Vec<InterfaceDeclaration>,
+    pub impls: Vec<ImplDeclaration>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
@@ -210,6 +211,7 @@ impl Parser {
         let mut functions = Vec::new();
         let mut traits = Vec::new();
         let mut interfaces = Vec::new();
+        let mut impls = Vec::new();
         self.skip_separators();
         while !self.at(&TokenKind::Eof) {
             if self.at(&TokenKind::Module) {
@@ -235,6 +237,10 @@ impl Parser {
                 if let Some(item) = self.interface_declaration() {
                     interfaces.push(item);
                 }
+            } else if self.at(&TokenKind::Impl) {
+                if let Some(item) = self.impl_declaration() {
+                    impls.push(item);
+                }
             } else {
                 self.error_here(
                     "CT2000",
@@ -250,6 +256,7 @@ impl Parser {
             functions,
             traits,
             interfaces,
+            impls,
         }
     }
 
@@ -408,6 +415,23 @@ impl Parser {
         self.finish_declaration();
         Some(InterfaceDeclaration {
             name,
+            span: Span::new(self.file, start, end),
+        })
+    }
+    fn impl_declaration(&mut self) -> Option<ImplDeclaration> {
+        let start = self.advance().span.start;
+        let trait_name = self.identifier("expected a trait name after impl")?;
+        self.expect(&TokenKind::For, "expected 'for' in trait implementation")?;
+        let target = self.ty()?;
+        self.skip_newlines();
+        if self.at(&TokenKind::LeftBrace) {
+            let _ = self.block();
+        }
+        let end = self.previous_span().end;
+        self.finish_declaration();
+        Some(ImplDeclaration {
+            trait_name,
+            target,
             span: Span::new(self.file, start, end),
         })
     }
@@ -878,6 +902,13 @@ pub struct InterfaceDeclaration {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImplDeclaration {
+    pub trait_name: String,
+    pub target: Type,
+    pub span: Span,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -921,6 +952,18 @@ mod tests {
             result.program.traits[0].associated_types,
             vec!["Item".to_owned()]
         );
+    }
+
+    #[test]
+    fn parses_trait_impl_declarations() {
+        let result = parse(
+            FileId(0),
+            "trait Numeric {}
+impl Numeric for i32 { }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.impls.len(), 1);
+        assert_eq!(result.program.impls[0].trait_name, "Numeric");
     }
 
     #[test]

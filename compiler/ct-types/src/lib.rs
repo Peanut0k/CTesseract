@@ -203,6 +203,26 @@ mod tests {
     }
 
     #[test]
+    fn generic_environment_substitutes_nested_types() {
+        let mut environment = TypeEnvironment::default();
+        environment.bind("T", Type::I32);
+        assert_eq!(
+            environment.substitute(&Type::Generic("T".into())),
+            Type::I32
+        );
+        assert_eq!(
+            environment.substitute(&Type::Reference {
+                mutable: false,
+                inner: Box::new(Type::Generic("T".into()))
+            }),
+            Type::Reference {
+                mutable: false,
+                inner: Box::new(Type::I32)
+            }
+        );
+    }
+
+    #[test]
     fn structural_type_requires_matching_fields() {
         let source = StructuralType {
             name: "Source".into(),
