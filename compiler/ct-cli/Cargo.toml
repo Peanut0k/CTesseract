@@ -1,0 +1,18 @@
+[package]
+name = "ct"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ct"
+path = "src/main.rs"
+
+[dependencies]
+ct-source = { path = "../ct-source" }
+ct-diagnostics = { path = "../ct-diagnostics" }
+ct-parser = { path = "../ct-parser" }
+
+[lints]
+workspace = true

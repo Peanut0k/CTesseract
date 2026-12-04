@@ -1,0 +1,14 @@
+[package]
+name = "ct-parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ct-source = { path = "../ct-source" }
+ct-diagnostics = { path = "../ct-diagnostics" }
+ct-lexer = { path = "../ct-lexer" }
+
+[lints]
+workspace = true

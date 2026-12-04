@@ -1,0 +1,12 @@
+[package]
+name = "ct-diagnostics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ct-source = { path = "../ct-source" }
+
+[lints]
+workspace = true

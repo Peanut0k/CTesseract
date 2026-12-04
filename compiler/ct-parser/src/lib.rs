@@ -1,0 +1,393 @@
+use ct_diagnostics::Diagnostic;
+use ct_lexer::{lex, Lexed, Token, TokenKind};
+use ct_source::{FileId, Span};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program { pub module: Option<Vec<String>>, pub imports: Vec<Import>, pub functions: Vec<Function> }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Import { pub path: Vec<String>, pub wildcard: bool, pub alias: Option<String>, pub span: Span }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+    pub name: String, pub type_parameters: Vec<String>, pub parameters: Vec<Parameter>, pub return_type: Option<Type>,
+    pub body: Block, pub span: Span,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter { pub ty: Type, pub name: String, pub default: Option<Expr>, pub span: Span }
+#[derive(Debug, Clone, PartialEq)]
+pub enum Type { Named { path: Vec<String>, arguments: Vec<Type> }, Reference { mutable: bool, inner: Box<Type> } }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block { pub statements: Vec<Statement>, pub tail: Option<Expr>, pub span: Span }
+#[derive(Debug, Clone, PartialEq)]
+pub enum Statement {
+    Let { mutable: bool, name: String, ty: Option<Type>, value: Expr, span: Span },
+    Const { name: String, ty: Option<Type>, value: Expr, span: Span },
+    Return { value: Option<Expr>, span: Span },
+    Expression { value: Expr, span: Span },
+    Block(Block), Break(Span), Continue(Span),
+}
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr {
+    Name(String, Span), Integer(String, Span), Float(String, Span), String(String, Span), Boolean(bool, Span),
+    Unary { operator: UnaryOperator, operand: Box<Expr>, span: Span },
+    Binary { left: Box<Expr>, operator: BinaryOperator, right: Box<Expr>, span: Span },
+    Call { callee: Box<Expr>, arguments: Vec<Expr>, span: Span },
+    Member { object: Box<Expr>, name: String, span: Span },
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOperator { Negate, Not, BitNot, Borrow }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOperator {
+    Add, Subtract, Multiply, Divide, Remainder, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
+    LogicalAnd, LogicalOr, BitAnd, BitOr, BitXor, ShiftLeft, ShiftRight, Coalesce,
+}
+impl Expr {
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Name(_, s) | Self::Integer(_, s) | Self::Float(_, s) | Self::String(_, s) | Self::Boolean(_, s) => *s,
+            Self::Unary { span, .. } | Self::Binary { span, .. } | Self::Call { span, .. } | Self::Member { span, .. } => *span,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ParseOutput { pub program: Program, pub diagnostics: Vec<Diagnostic> }
+
+pub fn parse(file: FileId, source: &str) -> ParseOutput {
+    let lexed = lex(file, source);
+    parse_tokens(file, lexed)
+}
+pub fn parse_tokens(file: FileId, lexed: Lexed) -> ParseOutput {
+    let mut parser = Parser { file, tokens: lexed.tokens, cursor: 0, diagnostics: lexed.diagnostics };
+    let program = parser.program();
+    ParseOutput { program, diagnostics: parser.diagnostics }
+}
+
+struct Parser { file: FileId, tokens: Vec<Token>, cursor: usize, diagnostics: Vec<Diagnostic> }
+
+impl Parser {
+    fn program(&mut self) -> Program {
+        let mut module = None;
+        let mut imports = Vec::new();
+        let mut functions = Vec::new();
+        self.skip_separators();
+        while !self.at(&TokenKind::Eof) {
+            if self.at(&TokenKind::Module) {
+                if module.is_some() {
+                    self.error_here("CT2001", "a source file can declare only one module");
+                    self.synchronize_top_level();
+                    continue;
+                }
+                module = self.module_declaration();
+            } else if self.at(&TokenKind::Import) {
+                if let Some(item) = self.import_declaration() { imports.push(item); }
+            } else if self.at(&TokenKind::Fn) {
+                if let Some(item) = self.function() { functions.push(item); }
+            } else {
+                self.error_here("CT2000", "expected a module, import, or function declaration");
+                self.synchronize_top_level();
+            }
+            self.skip_separators();
+        }
+        Program { module, imports, functions }
+    }
+
+    fn module_declaration(&mut self) -> Option<Vec<String>> {
+        self.advance();
+        let path = self.path()?;
+        self.finish_declaration();
+        Some(path)
+    }
+    fn import_declaration(&mut self) -> Option<Import> {
+        let start = self.advance().span.start;
+        let path = self.path()?;
+        let wildcard = if self.at(&TokenKind::Dot) && self.peek_kind(1) == &TokenKind::Star {
+            self.advance(); self.advance(); true
+        } else { false };
+        let alias = if self.eat(&TokenKind::As).is_some() { self.identifier("expected an import alias") } else { None };
+        let end = self.previous_span().end;
+        self.finish_declaration();
+        Some(Import { path, wildcard, alias, span: Span::new(self.file, start, end) })
+    }
+    fn function(&mut self) -> Option<Function> {
+        let start = self.advance().span.start;
+        let name = self.identifier("expected a function name")?;
+        let mut type_parameters = Vec::new();
+        if self.eat(&TokenKind::Less).is_some() {
+            loop {
+                type_parameters.push(self.identifier("expected a type parameter name")?);
+                if self.eat(&TokenKind::Comma).is_none() { break; }
+            }
+            self.expect(&TokenKind::Greater, "expected closing angle bracket after type parameters")?;
+        }
+        self.expect(&TokenKind::LeftParen, "expected opening parenthesis after function name")?;
+        let mut parameters = Vec::new();
+        self.skip_newlines();
+        while !self.at(&TokenKind::RightParen) && !self.at(&TokenKind::Eof) {
+            let param_start = self.current_span().start;
+            let ty = self.ty()?;
+            let param_name = self.identifier("expected a parameter name")?;
+            let default = if self.eat(&TokenKind::Equal).is_some() { Some(self.expression(0)?) } else { None };
+            let end = self.previous_span().end;
+            parameters.push(Parameter { ty, name: param_name, default, span: Span::new(self.file, param_start, end) });
+            self.skip_newlines();
+            if self.eat(&TokenKind::Comma).is_none() { break; }
+            self.skip_newlines();
+        }
+        self.expect(&TokenKind::RightParen, "expected closing parenthesis after parameters")?;
+        self.skip_newlines();
+        let return_type = if self.eat(&TokenKind::Arrow).is_some() { Some(self.ty()?) } else { None };
+        self.skip_newlines();
+        let body = self.block()?;
+        let span = Span::new(self.file, start, body.span.end);
+        Some(Function { name, type_parameters, parameters, return_type, body, span })
+    }
+    fn ty(&mut self) -> Option<Type> {
+        if self.eat(&TokenKind::Ampersand).is_some() {
+            let mutable = self.eat(&TokenKind::Mut).is_some();
+            let inner = self.ty()?;
+            return Some(Type::Reference { mutable, inner: Box::new(inner) });
+        }
+        let path = self.path()?;
+        let mut arguments = Vec::new();
+        if self.at(&TokenKind::Less) {
+            self.advance();
+            loop {
+                arguments.push(self.ty()?);
+                if self.eat(&TokenKind::Comma).is_none() { break; }
+            }
+            self.expect(&TokenKind::Greater, "expected closing angle bracket after type arguments")?;
+        }
+        Some(Type::Named { path, arguments })
+    }
+    fn path(&mut self) -> Option<Vec<String>> {
+        let mut path = vec![self.identifier("expected a name")?];
+        loop {
+            if self.at(&TokenKind::Dot) && self.peek_kind(1) == &TokenKind::Star { break; }
+            if self.eat(&TokenKind::Dot).is_some() || self.eat(&TokenKind::ColonColon).is_some() {
+                path.push(self.identifier("expected a name after path separator")?);
+            } else { break; }
+        }
+        Some(path)
+    }
+    fn block(&mut self) -> Option<Block> {
+        let open = self.expect(&TokenKind::LeftBrace, "expected opening brace to begin a block")?;
+        let mut statements = Vec::new();
+        let mut tail = None;
+        self.skip_separators();
+        while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+            let statement = self.statement()?;
+            let terminated = self.skip_separators();
+            if let Statement::Expression { value, .. } = statement {
+                if self.at(&TokenKind::RightBrace) && !terminated { tail = Some(value); break; }
+                let span = value.span();
+                statements.push(Statement::Expression { value, span });
+            } else {
+                statements.push(statement);
+                if !self.at(&TokenKind::RightBrace) && !terminated {
+                    self.error_here("CT2002", "expected a newline or semicolon between statements");
+                    self.synchronize_statement();
+                }
+            }
+        }
+        let close = self.expect(&TokenKind::RightBrace, "expected closing brace to end block")?;
+        Some(Block { statements, tail, span: Span::new(self.file, open.span.start, close.span.end) })
+    }
+    fn statement(&mut self) -> Option<Statement> {
+        if self.at(&TokenKind::Let) {
+            let start = self.advance().span.start;
+            let mutable = self.eat(&TokenKind::Mut).is_some();
+            let name = self.identifier("expected a local variable name")?;
+            let ty = if self.eat(&TokenKind::Colon).is_some() { Some(self.ty()?) } else { None };
+            self.expect(&TokenKind::Equal, "expected equals sign in local declaration")?;
+            let value = self.expression(0)?;
+            let end = value.span().end;
+            return Some(Statement::Let { mutable, name, ty, value, span: Span::new(self.file, start, end) });
+        }
+        if self.at(&TokenKind::Const) {
+            let start = self.advance().span.start;
+            let name = self.identifier("expected a constant name")?;
+            let ty = if self.eat(&TokenKind::Colon).is_some() { Some(self.ty()?) } else { None };
+            self.expect(&TokenKind::Equal, "expected equals sign in constant declaration")?;
+            let value = self.expression(0)?;
+            let end = value.span().end;
+            return Some(Statement::Const { name, ty, value, span: Span::new(self.file, start, end) });
+        }
+        if self.at(&TokenKind::Return) {
+            let start = self.advance().span.start;
+            let value = if self.at(&TokenKind::Newline) || self.at(&TokenKind::Semicolon) || self.at(&TokenKind::RightBrace) {
+                None
+            } else { self.expression(0) };
+            let end = value.as_ref().map_or(self.previous_span().end, |expr| expr.span().end);
+            return Some(Statement::Return { value, span: Span::new(self.file, start, end) });
+        }
+        if self.at(&TokenKind::Break) { return Some(Statement::Break(self.advance().span)); }
+        if self.at(&TokenKind::Continue) { return Some(Statement::Continue(self.advance().span)); }
+        if self.at(&TokenKind::LeftBrace) { return self.block().map(Statement::Block); }
+        let value = self.expression(0)?;
+        let span = value.span();
+        Some(Statement::Expression { value, span })
+    }
+    fn expression(&mut self, min_precedence: u8) -> Option<Expr> {
+        self.skip_newlines();
+        let mut left = self.prefix()?;
+        loop {
+            if self.at(&TokenKind::LeftParen) {
+                if 14 < min_precedence { break; }
+                let start = left.span().start;
+                self.advance();
+                let mut arguments = Vec::new();
+                self.skip_newlines();
+                while !self.at(&TokenKind::RightParen) && !self.at(&TokenKind::Eof) {
+                    arguments.push(self.expression(0)?);
+                    self.skip_newlines();
+                    if self.eat(&TokenKind::Comma).is_none() { break; }
+                    self.skip_newlines();
+                }
+                let close = self.expect(&TokenKind::RightParen, "expected closing parenthesis after arguments")?;
+                left = Expr::Call { callee: Box::new(left), arguments, span: Span::new(self.file, start, close.span.end) };
+                continue;
+            }
+            if self.at(&TokenKind::Dot) {
+                if 14 < min_precedence { break; }
+                let start = left.span().start;
+                self.advance();
+                let name = self.identifier("expected a member name after dot")?;
+                let end = self.previous_span().end;
+                left = Expr::Member { object: Box::new(left), name, span: Span::new(self.file, start, end) };
+                continue;
+            }
+            let Some((operator, precedence)) = self.binary_operator() else { break; };
+            if precedence < min_precedence { break; }
+            self.advance();
+            let right = self.expression(precedence + 1)?;
+            let span = Span::new(self.file, left.span().start, right.span().end);
+            left = Expr::Binary { left: Box::new(left), operator, right: Box::new(right), span };
+        }
+        Some(left)
+    }
+    fn prefix(&mut self) -> Option<Expr> {
+        let token = self.advance();
+        match token.kind {
+            TokenKind::Identifier(name) => Some(Expr::Name(name, token.span)),
+            TokenKind::Integer(value) => Some(Expr::Integer(value, token.span)),
+            TokenKind::Float(value) => Some(Expr::Float(value, token.span)),
+            TokenKind::String(value) => Some(Expr::String(value, token.span)),
+            TokenKind::True => Some(Expr::Boolean(true, token.span)),
+            TokenKind::False => Some(Expr::Boolean(false, token.span)),
+            TokenKind::Minus | TokenKind::Bang | TokenKind::Tilde | TokenKind::Ampersand => {
+                let operator = match token.kind {
+                    TokenKind::Minus => UnaryOperator::Negate, TokenKind::Bang => UnaryOperator::Not,
+                    TokenKind::Tilde => UnaryOperator::BitNot, _ => UnaryOperator::Borrow,
+                };
+                let operand = self.expression(13)?;
+                let span = Span::new(self.file, token.span.start, operand.span().end);
+                Some(Expr::Unary { operator, operand: Box::new(operand), span })
+            }
+            TokenKind::LeftParen => {
+                let value = self.expression(0)?;
+                self.expect(&TokenKind::RightParen, "expected closing parenthesis after expression")?;
+                Some(value)
+            }
+            _ => {
+                self.diagnostics.push(Diagnostic::error("CT2003", "expected an expression", Some(token.span)));
+                None
+            }
+        }
+    }
+    fn binary_operator(&self) -> Option<(BinaryOperator, u8)> {
+        Some(match &self.current().kind {
+            TokenKind::QuestionQuestion => (BinaryOperator::Coalesce, 1),
+            TokenKind::OrOr => (BinaryOperator::LogicalOr, 2),
+            TokenKind::AndAnd => (BinaryOperator::LogicalAnd, 3),
+            TokenKind::Pipe => (BinaryOperator::BitOr, 4),
+            TokenKind::Caret => (BinaryOperator::BitXor, 5),
+            TokenKind::Ampersand => (BinaryOperator::BitAnd, 6),
+            TokenKind::EqualEqual => (BinaryOperator::Equal, 7),
+            TokenKind::BangEqual => (BinaryOperator::NotEqual, 7),
+            TokenKind::Less => (BinaryOperator::Less, 8),
+            TokenKind::LessEqual => (BinaryOperator::LessEqual, 8),
+            TokenKind::Greater => (BinaryOperator::Greater, 8),
+            TokenKind::GreaterEqual => (BinaryOperator::GreaterEqual, 8),
+            TokenKind::ShiftLeft => (BinaryOperator::ShiftLeft, 9),
+            TokenKind::ShiftRight => (BinaryOperator::ShiftRight, 9),
+            TokenKind::Plus => (BinaryOperator::Add, 10),
+            TokenKind::Minus => (BinaryOperator::Subtract, 10),
+            TokenKind::Star => (BinaryOperator::Multiply, 11),
+            TokenKind::Slash => (BinaryOperator::Divide, 11),
+            TokenKind::Percent => (BinaryOperator::Remainder, 11),
+            _ => return None,
+        })
+    }
+    fn identifier(&mut self, message: &'static str) -> Option<String> {
+        match self.current().kind.clone() {
+            TokenKind::Identifier(name) => { self.advance(); Some(name) }
+            _ => { self.error_here("CT2004", message); None }
+        }
+    }
+    fn expect(&mut self, kind: &TokenKind, message: &'static str) -> Option<Token> {
+        if self.at(kind) { Some(self.advance()) } else { self.error_here("CT2005", message); None }
+    }
+    fn eat(&mut self, kind: &TokenKind) -> Option<Token> {
+        if self.at(kind) { Some(self.advance()) } else { None }
+    }
+    fn at(&self, kind: &TokenKind) -> bool {
+        std::mem::discriminant(&self.current().kind) == std::mem::discriminant(kind)
+    }
+    fn peek_kind(&self, distance: usize) -> &TokenKind {
+        &self.tokens[(self.cursor + distance).min(self.tokens.len() - 1)].kind
+    }
+    fn current(&self) -> &Token { &self.tokens[self.cursor.min(self.tokens.len() - 1)] }
+    fn current_span(&self) -> Span { self.current().span }
+    fn previous_span(&self) -> Span { self.tokens[self.cursor.saturating_sub(1)].span }
+    fn advance(&mut self) -> Token {
+        let token = self.current().clone();
+        if !self.at(&TokenKind::Eof) { self.cursor += 1; }
+        token
+    }
+    fn skip_newlines(&mut self) { while self.at(&TokenKind::Newline) { self.advance(); } }
+    fn skip_separators(&mut self) -> bool {
+        let mut found = false;
+        while self.at(&TokenKind::Newline) || self.at(&TokenKind::Semicolon) {
+            self.advance(); found = true;
+        }
+        found
+    }
+    fn finish_declaration(&mut self) { self.skip_separators(); }
+    fn error_here(&mut self, code: &'static str, message: &'static str) {
+        self.diagnostics.push(Diagnostic::error(code, message, Some(self.current_span())));
+    }
+    fn synchronize_statement(&mut self) {
+        while !self.at(&TokenKind::Eof) && !self.at(&TokenKind::RightBrace) {
+            if self.skip_separators() { return; }
+            self.advance();
+        }
+    }
+    fn synchronize_top_level(&mut self) {
+        while !self.at(&TokenKind::Eof) {
+            if self.at(&TokenKind::Fn) || self.at(&TokenKind::Module) || self.at(&TokenKind::Import) { return; }
+            if self.skip_separators() { return; }
+            self.advance();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parses_a_function_with_a_local_and_return() {
+        let result = parse(FileId(0), "fn main() -> i32 {\n let answer: i32 = 40 + 2\n return answer\n}\n");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.functions.len(), 1);
+        assert_eq!(result.program.functions[0].name, "main");
+        assert_eq!(result.program.functions[0].body.statements.len(), 2);
+    }
+    #[test]
+    fn parses_module_imports_and_generic_parameter_types() {
+        let result = parse(FileId(0), "module demo.app\nimport demo.math as math\nfn id<T>(T value) { value }\n");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.module, Some(vec!["demo".into(), "app".into()]));
+        assert_eq!(result.program.imports.len(), 1);
+        assert_eq!(result.program.functions.len(), 1);
+    }
+}
