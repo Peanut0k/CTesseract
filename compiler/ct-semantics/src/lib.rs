@@ -21,6 +21,7 @@ pub fn check(program: &Program) -> SemanticsOutput {
         ]),
         declared_traits: std::collections::HashSet::new(),
         declared_interfaces: std::collections::HashSet::new(),
+        associated_resolver: ct_types::AssociatedTypeResolver::default(),
     };
 
     let declared_traits: std::collections::HashSet<String> = program
@@ -44,7 +45,7 @@ pub fn check(program: &Program) -> SemanticsOutput {
             .iter()
             .find(|declaration| declaration.name == implementation.trait_name)
         {
-            for (binding_name, _binding_ty) in &implementation.associated_bindings {
+            for (binding_name, binding_ty) in &implementation.associated_bindings {
                 if !trait_decl
                     .associated_types
                     .iter()
@@ -63,6 +64,19 @@ pub fn check(program: &Program) -> SemanticsOutput {
                     checker.diagnostics.push(Diagnostic::error(
                         "CT5009",
                         format!("duplicate binding for associated type '{}'", binding_name),
+                        Some(implementation.span),
+                    ));
+                }
+                let resolved = ast_type(binding_ty);
+                if let Err(message) = checker.associated_resolver.bind(
+                    implementation.trait_name.clone(),
+                    ast_type(&implementation.target),
+                    binding_name.clone(),
+                    resolved,
+                ) {
+                    checker.diagnostics.push(Diagnostic::error(
+                        "CT5010",
+                        message,
                         Some(implementation.span),
                     ));
                 }
@@ -123,6 +137,7 @@ struct Checker {
     functions: HashMap<String, Type>,
     declared_traits: std::collections::HashSet<String>,
     declared_interfaces: std::collections::HashSet<String>,
+    associated_resolver: ct_types::AssociatedTypeResolver,
 }
 
 impl Checker {
@@ -868,6 +883,35 @@ impl Container for i32 { type Other = i64 }",
 impl Container for i32 { type Item = i64 type Item = i32 }",
         );
         let checked = check(&duplicate.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5009")
+        );
+    }
+
+    #[test]
+    fn validates_associated_type_resolution() {
+        let valid = parse(
+            FileId(0),
+            "trait Container { type Item }
+impl Container for i32 { type Item = i64 }",
+        );
+        let checked = check(&valid.program);
+        assert!(
+            !checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5008" || diagnostic.code == "CT5010")
+        );
+
+        let ambiguous = parse(
+            FileId(0),
+            "trait Container { type Item }
+impl Container for i32 { type Item = i64 type Item = i64 }",
+        );
+        let checked = check(&ambiguous.program);
         assert!(
             checked
                 .diagnostics

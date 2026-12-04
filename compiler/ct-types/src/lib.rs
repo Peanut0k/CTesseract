@@ -182,9 +182,71 @@ pub fn conversion_priority(source: &Type, target: &Type) -> Option<ConversionPri
     None
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssociatedBinding {
+    pub trait_name: String,
+    pub target: Type,
+    pub associated_name: String,
+    pub resolved_type: Type,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AssociatedTypeResolver {
+    bindings: HashMap<(String, String), HashMap<String, Type>>,
+}
+
+impl AssociatedTypeResolver {
+    pub fn bind(
+        &mut self,
+        trait_name: impl Into<String>,
+        target: Type,
+        associated_name: impl Into<String>,
+        resolved_type: Type,
+    ) -> Result<(), &'static str> {
+        let trait_name = trait_name.into();
+        let associated_name = associated_name.into();
+        let target_key = format!("{:?}", target);
+        let target_bindings = self.bindings.entry((trait_name, target_key)).or_default();
+        if let Some(existing) = target_bindings.get(&associated_name) {
+            if existing != &resolved_type {
+                return Err("ambiguous associated type binding");
+            }
+        }
+        target_bindings.insert(associated_name, resolved_type);
+        Ok(())
+    }
+
+    pub fn resolve(&self, trait_name: &str, target: &Type, associated_name: &str) -> Option<&Type> {
+        let target_key = format!("{:?}", target);
+        self.bindings
+            .get(&(trait_name.to_owned(), target_key))
+            .and_then(|bindings| bindings.get(associated_name))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_and_rejects_associated_type_bindings() {
+        let mut resolver = AssociatedTypeResolver::default();
+        assert!(
+            resolver
+                .bind("Container", Type::I32, "Item", Type::I64)
+                .is_ok()
+        );
+        assert_eq!(
+            resolver.resolve("Container", &Type::I32, "Item"),
+            Some(&Type::I64)
+        );
+        assert_eq!(
+            resolver
+                .bind("Container", Type::I32, "Item", Type::U32)
+                .unwrap_err(),
+            "ambiguous associated type binding"
+        );
+    }
 
     #[test]
     fn exact_and_implicit_conversion_priority_is_ordered() {

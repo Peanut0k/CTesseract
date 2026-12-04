@@ -76,7 +76,7 @@ Not implemented:
 - Full generic constraints and inference.
 - Trait implementation resolution.
 - Interface dynamic dispatch.
-- Associated-type resolution and equality (basic binding validation implemented).
+- Associated-type resolution and equality (basic binding resolution implemented).
 - Generic associated types.
 - Trait defaults and GATs.
 - Variadic generics.
