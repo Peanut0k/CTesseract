@@ -96,3 +96,7 @@ The v0.1 release implements the documented bootstrap subset. Full D1 classes, co
 ## v0.2 compiler hardening
 
 v0.2 is in progress. Implemented hardening now includes bootstrap `if/else`, `while`, `loop`, assignment, recursive TIR block verification, dedicated condition assignment diagnostics, conformance fixtures, and compiler benchmark infrastructure. Remaining v0.2 work is incremental build validation, lexer/parser fuzz coverage, and a complete documented regression suite.
+
+## v0.3 type-system foundations
+
+v0.3 is in progress. The compiler now recognizes trait/interface declarations, generic `where` constraints, and trait associated-type names. `ct-types` provides constraint identities, structural compatibility, associated-type metadata, and conversion ranking. Full associated-type resolution, generic associated types, trait defaults, overload specialization, and structural adaptation remain future v0.3 work.

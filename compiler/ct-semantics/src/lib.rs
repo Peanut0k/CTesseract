@@ -19,7 +19,21 @@ pub fn check(program: &Program) -> SemanticsOutput {
             ("print".to_owned(), Type::Void),
             ("println".to_owned(), Type::Void),
         ]),
+        declared_traits: std::collections::HashSet::new(),
+        declared_interfaces: std::collections::HashSet::new(),
     };
+
+    let declared_traits: std::collections::HashSet<String> = program
+        .traits
+        .iter()
+        .map(|declaration| declaration.name.clone())
+        .collect();
+    let declared_interfaces: std::collections::HashSet<String> = program
+        .interfaces
+        .iter()
+        .map(|declaration| declaration.name.clone())
+        .collect();
+
     for function in &program.functions {
         let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);
         if checker
@@ -34,6 +48,8 @@ pub fn check(program: &Program) -> SemanticsOutput {
             ));
         }
     }
+    checker.declared_traits = declared_traits;
+    checker.declared_interfaces = declared_interfaces;
     let mut tir = TirProgram::default();
     for function in &program.functions {
         if let Some(function) = checker.check_function(function) {
@@ -49,6 +65,8 @@ pub fn check(program: &Program) -> SemanticsOutput {
 struct Checker {
     diagnostics: Vec<Diagnostic>,
     functions: HashMap<String, Type>,
+    declared_traits: std::collections::HashSet<String>,
+    declared_interfaces: std::collections::HashSet<String>,
 }
 
 impl Checker {
@@ -95,6 +113,37 @@ impl Checker {
                 ),
                 Some(function.body.span),
             ));
+        }
+        for constraint in &function.constraints {
+            if let Some((generic, capability)) = constraint.split_once(':') {
+                let generic = generic.trim();
+                let capability = capability.trim();
+                if !function.type_parameters.iter().any(|name| name == generic) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT5003",
+                        format!("constraint refers to undeclared generic parameter '{generic}'"),
+                        Some(function.span),
+                    ));
+                }
+                let known = matches!(
+                    capability,
+                    "Any" | "Numeric" | "Integer" | "Signed" | "Unsigned"
+                ) || self.declared_traits.contains(capability)
+                    || self.declared_interfaces.contains(capability);
+                if !known {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT5004",
+                        format!("unknown generic constraint '{capability}'"),
+                        Some(function.span),
+                    ));
+                }
+            } else {
+                self.diagnostics.push(Diagnostic::error(
+                    "CT5005",
+                    "malformed generic constraint",
+                    Some(function.span),
+                ));
+            }
         }
         Some(TirFunction {
             name: function.name.clone(),
@@ -716,6 +765,45 @@ mod tests {
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT3011")
+        );
+    }
+
+    #[test]
+    fn validates_v03_generic_constraints() {
+        let valid = parse(
+            FileId(0),
+            "trait Numeric {}\nfn add<T>(T a, T b) -> T where T: Numeric { return a }",
+        );
+        let checked = check(&valid.program);
+        assert!(
+            !checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5003" || diagnostic.code == "CT5004")
+        );
+
+        let unknown = parse(
+            FileId(0),
+            "fn add<T>(T a, T b) -> T where T: Unknown { return a }",
+        );
+        let checked = check(&unknown.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5004")
+        );
+
+        let undeclared = parse(
+            FileId(0),
+            "fn add(T a, T b) -> T where U: Numeric { return a }",
+        );
+        let checked = check(&undeclared.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5003")
         );
     }
 }

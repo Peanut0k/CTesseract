@@ -111,3 +111,111 @@ impl TypeEnvironment {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Constraint {
+    Any,
+    Numeric,
+    Integer,
+    Signed,
+    Unsigned,
+    Trait(String),
+    Interface(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssociatedType {
+    pub name: String,
+    pub required: bool,
+    pub default: Option<Type>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraitModel {
+    pub name: String,
+    pub associated_types: Vec<AssociatedType>,
+    pub requirements: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterfaceModel {
+    pub name: String,
+    pub requirements: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructuralType {
+    pub name: String,
+    pub fields: Vec<(String, Type)>,
+}
+
+impl StructuralType {
+    pub fn compatible_with(&self, required: &StructuralType) -> bool {
+        required.fields.iter().all(|(name, ty)| {
+            self.fields
+                .iter()
+                .any(|(candidate, candidate_ty)| candidate == name && candidate_ty == ty)
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ConversionPriority {
+    Unsafe = 0,
+    Explicit = 1,
+    Generic = 2,
+    Implicit = 3,
+    Identity = 4,
+    Exact = 5,
+}
+
+pub fn conversion_priority(source: &Type, target: &Type) -> Option<ConversionPriority> {
+    if source == target {
+        return Some(ConversionPriority::Exact);
+    }
+    if source == &Type::F32 && target == &Type::F64 {
+        return Some(ConversionPriority::Identity);
+    }
+    if source.is_numeric() && target.is_numeric() {
+        return Some(ConversionPriority::Implicit);
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_and_implicit_conversion_priority_is_ordered() {
+        assert_eq!(
+            conversion_priority(&Type::I32, &Type::I32),
+            Some(ConversionPriority::Exact)
+        );
+        assert_eq!(
+            conversion_priority(&Type::F32, &Type::F64),
+            Some(ConversionPriority::Identity)
+        );
+        assert_eq!(
+            conversion_priority(&Type::I32, &Type::I64),
+            Some(ConversionPriority::Implicit)
+        );
+    }
+
+    #[test]
+    fn structural_type_requires_matching_fields() {
+        let source = StructuralType {
+            name: "Source".into(),
+            fields: vec![("x".into(), Type::I32), ("y".into(), Type::I32)],
+        };
+        let required = StructuralType {
+            name: "Required".into(),
+            fields: vec![("x".into(), Type::I32)],
+        };
+        assert!(source.compatible_with(&required));
+        assert!(!source.compatible_with(&StructuralType {
+            name: "Missing".into(),
+            fields: vec![("z".into(), Type::I32)]
+        }));
+    }
+}

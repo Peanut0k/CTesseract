@@ -7,6 +7,8 @@ pub struct Program {
     pub module: Option<Vec<String>>,
     pub imports: Vec<Import>,
     pub functions: Vec<Function>,
+    pub traits: Vec<TraitDeclaration>,
+    pub interfaces: Vec<InterfaceDeclaration>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
@@ -21,6 +23,7 @@ pub struct Function {
     pub type_parameters: Vec<String>,
     pub parameters: Vec<Parameter>,
     pub return_type: Option<Type>,
+    pub constraints: Vec<String>,
     pub body: Block,
     pub span: Span,
 }
@@ -205,6 +208,8 @@ impl Parser {
         let mut module = None;
         let mut imports = Vec::new();
         let mut functions = Vec::new();
+        let mut traits = Vec::new();
+        let mut interfaces = Vec::new();
         self.skip_separators();
         while !self.at(&TokenKind::Eof) {
             if self.at(&TokenKind::Module) {
@@ -222,10 +227,18 @@ impl Parser {
                 if let Some(item) = self.function() {
                     functions.push(item);
                 }
+            } else if self.at(&TokenKind::Trait) {
+                if let Some(item) = self.trait_declaration() {
+                    traits.push(item);
+                }
+            } else if self.at(&TokenKind::Interface) {
+                if let Some(item) = self.interface_declaration() {
+                    interfaces.push(item);
+                }
             } else {
                 self.error_here(
                     "CT2000",
-                    "expected a module, import, or function declaration",
+                    "expected a module, import, function, trait, or interface declaration",
                 );
                 self.synchronize_top_level();
             }
@@ -235,6 +248,8 @@ impl Parser {
             module,
             imports,
             functions,
+            traits,
+            interfaces,
         }
     }
 
@@ -323,6 +338,22 @@ impl Parser {
             None
         };
         self.skip_newlines();
+        let mut constraints = Vec::new();
+        if self.eat(&TokenKind::Where).is_some() {
+            loop {
+                let generic = self.identifier("expected a generic parameter after where")?;
+                self.expect(
+                    &TokenKind::Colon,
+                    "expected colon after constrained generic parameter",
+                )?;
+                let constraint = self.identifier("expected a generic constraint")?;
+                constraints.push(format!("{generic}: {constraint}"));
+                if self.eat(&TokenKind::Comma).is_none() {
+                    break;
+                }
+            }
+        }
+        self.skip_newlines();
         let body = self.block()?;
         let span = Span::new(self.file, start, body.span.end);
         Some(Function {
@@ -330,8 +361,54 @@ impl Parser {
             type_parameters,
             parameters,
             return_type,
+            constraints,
             body,
             span,
+        })
+    }
+    fn trait_declaration(&mut self) -> Option<TraitDeclaration> {
+        let start = self.advance().span.start;
+        let name = self.identifier("expected a trait name")?;
+        self.skip_newlines();
+        let mut associated_types = Vec::new();
+        if self.at(&TokenKind::LeftBrace) {
+            self.advance();
+            self.skip_separators();
+            while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+                if self.at(&TokenKind::Type) {
+                    self.advance();
+                    if let Some(associated) = self.identifier("expected associated type name") {
+                        associated_types.push(associated);
+                    }
+                } else {
+                    self.advance();
+                }
+                self.skip_separators();
+            }
+            if self.at(&TokenKind::RightBrace) {
+                self.advance();
+            }
+        }
+        let end = self.previous_span().end;
+        self.finish_declaration();
+        Some(TraitDeclaration {
+            name,
+            associated_types,
+            span: Span::new(self.file, start, end),
+        })
+    }
+    fn interface_declaration(&mut self) -> Option<InterfaceDeclaration> {
+        let start = self.advance().span.start;
+        let name = self.identifier("expected an interface name")?;
+        self.skip_newlines();
+        if self.at(&TokenKind::LeftBrace) {
+            let _ = self.block();
+        }
+        let end = self.previous_span().end;
+        self.finish_declaration();
+        Some(InterfaceDeclaration {
+            name,
+            span: Span::new(self.file, start, end),
         })
     }
     fn ty(&mut self) -> Option<Type> {
@@ -788,6 +865,19 @@ impl Parser {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TraitDeclaration {
+    pub name: String,
+    pub associated_types: Vec<String>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct InterfaceDeclaration {
+    pub name: String,
+    pub span: Span,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -822,6 +912,17 @@ mod tests {
         assert_eq!(result.program.imports.len(), 1);
         assert_eq!(result.program.functions.len(), 1);
     }
+    #[test]
+    fn parses_associated_type_declarations() {
+        let result = parse(FileId(0), "trait Container { type Item }");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.traits.len(), 1);
+        assert_eq!(
+            result.program.traits[0].associated_types,
+            vec!["Item".to_owned()]
+        );
+    }
+
     #[test]
     fn parses_control_flow_and_assignment() {
         let result = parse(
@@ -878,5 +979,16 @@ mod tests {
             }
             let _ = parse(FileId(0), &source);
         }
+    }
+    #[test]
+    fn parses_v03_trait_interface_and_where_constraints() {
+        let result = parse(
+            FileId(0),
+            "trait Numeric {}\ninterface Serializable {}\nfn add<T>(T a, T b) -> T where T: Numeric { return a }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.traits.len(), 1);
+        assert_eq!(result.program.interfaces.len(), 1);
+        assert_eq!(result.program.functions[0].constraints, vec!["T: Numeric"]);
     }
 }
