@@ -1,0 +1,13 @@
+fn calculate() {
+    let mut x: i32 = 56
+    if x == 56 {
+        println("Hello its 56")
+    } else {
+        println("Too bad")
+    }
+}
+
+fn main() -> i32 {
+    calculate()
+    return 0
+}

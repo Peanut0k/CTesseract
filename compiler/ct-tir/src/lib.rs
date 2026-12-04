@@ -83,6 +83,26 @@ pub enum TirStatement {
         value: Option<TirExpr>,
         span: Span,
     },
+    If {
+        condition: TirExpr,
+        then_block: TirBlock,
+        else_block: Option<TirBlock>,
+        span: Span,
+    },
+    While {
+        condition: TirExpr,
+        body: TirBlock,
+        span: Span,
+    },
+    Loop {
+        body: TirBlock,
+        span: Span,
+    },
+    Assign {
+        name: String,
+        value: TirExpr,
+        span: Span,
+    },
     Expression {
         value: TirExpr,
         span: Span,
@@ -122,19 +142,43 @@ pub struct TirProgram {
 }
 
 pub fn verify(program: &TirProgram) -> bool {
-    program.functions.iter().all(|function| {
-        function
-            .body
-            .statements
-            .iter()
-            .all(|statement| match statement {
-                TirStatement::Let(binding) => binding.ty != Type::Never,
-                TirStatement::Const { ty, .. } => *ty != Type::Never,
-                TirStatement::Return { value, .. } => {
-                    value.as_ref().is_none_or(|expr| expr.ty() != &Type::Never)
-                }
-                TirStatement::Expression { value, .. } => value.ty() != &Type::Never,
-                _ => true,
-            })
+    program
+        .functions
+        .iter()
+        .all(|function| verify_block(&function.body))
+}
+
+fn verify_block(block: &TirBlock) -> bool {
+    if block
+        .tail
+        .as_ref()
+        .is_some_and(|expr| expr.ty() == &Type::Never)
+    {
+        return false;
+    }
+    block.statements.iter().all(|statement| match statement {
+        TirStatement::Let(binding) => binding.ty != Type::Never,
+        TirStatement::Const { ty, .. } => ty != &Type::Never,
+        TirStatement::Return { value, .. } => {
+            value.as_ref().is_none_or(|expr| expr.ty() != &Type::Never)
+        }
+        TirStatement::Expression { value, .. } => value.ty() != &Type::Never,
+        TirStatement::If {
+            condition,
+            then_block,
+            else_block,
+            ..
+        } => {
+            condition.ty() == &Type::Bool
+                && verify_block(then_block)
+                && else_block.as_ref().is_none_or(verify_block)
+        }
+        TirStatement::While {
+            condition, body, ..
+        } => condition.ty() == &Type::Bool && verify_block(body),
+        TirStatement::Loop { body, .. } => verify_block(body),
+        TirStatement::Assign { value, .. } => value.ty() != &Type::Never,
+        TirStatement::Block(block) => verify_block(block),
+        TirStatement::Break(_) | TirStatement::Continue(_) => true,
     })
 }

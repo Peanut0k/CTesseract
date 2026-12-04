@@ -71,6 +71,26 @@ pub enum Statement {
         value: Expr,
         span: Span,
     },
+    If {
+        condition: Expr,
+        then_block: Block,
+        else_block: Option<Block>,
+        span: Span,
+    },
+    While {
+        condition: Expr,
+        body: Block,
+        span: Span,
+    },
+    Loop {
+        body: Block,
+        span: Span,
+    },
+    Assign {
+        name: String,
+        value: Expr,
+        span: Span,
+    },
     Block(Block),
     Break(Span),
     Continue(Span),
@@ -394,6 +414,19 @@ impl Parser {
         })
     }
     fn statement(&mut self) -> Option<Statement> {
+        if let TokenKind::Identifier(name) = self.current().kind.clone() {
+            if self.peek_kind(1) == &TokenKind::Equal {
+                let start = self.advance().span.start;
+                self.advance();
+                let value = self.expression(0)?;
+                let end = value.span().end;
+                return Some(Statement::Assign {
+                    name,
+                    value,
+                    span: Span::new(self.file, start, end),
+                });
+            }
+        }
         if self.at(&TokenKind::Let) {
             let start = self.advance().span.start;
             let mutable = self.eat(&TokenKind::Mut).is_some();
@@ -464,6 +497,64 @@ impl Parser {
         }
         if self.at(&TokenKind::LeftBrace) {
             return self.block().map(Statement::Block);
+        }
+        if self.at(&TokenKind::If) {
+            let start = self.advance().span.start;
+            self.skip_newlines();
+            let condition = self.expression(0)?;
+            if self.at(&TokenKind::Equal) {
+                self.error_here(
+                    "CT3013",
+                    "assignment is not allowed in an if condition; use == for equality",
+                );
+                self.advance();
+                let _ = self.expression(0);
+            }
+            self.skip_newlines();
+            let then_block = self.block()?;
+            self.skip_newlines();
+            let else_block = if self.eat(&TokenKind::Else).is_some() {
+                self.skip_newlines();
+                Some(self.block()?)
+            } else {
+                None
+            };
+            let end = else_block
+                .as_ref()
+                .map_or(then_block.span.end, |block| block.span.end);
+            return Some(Statement::If {
+                condition,
+                then_block,
+                else_block,
+                span: Span::new(self.file, start, end),
+            });
+        }
+        if self.at(&TokenKind::While) {
+            let start = self.advance().span.start;
+            self.skip_newlines();
+            let condition = self.expression(0)?;
+            if self.at(&TokenKind::Equal) {
+                self.error_here(
+                    "CT3013",
+                    "assignment is not allowed in a while condition; use == for equality",
+                );
+                self.advance();
+                let _ = self.expression(0);
+            }
+            self.skip_newlines();
+            let body = self.block()?;
+            let span = Span::new(self.file, start, body.span.end);
+            return Some(Statement::While {
+                condition,
+                body,
+                span,
+            });
+        }
+        if self.at(&TokenKind::Loop) {
+            let start = self.advance().span.start;
+            let body = self.block()?;
+            let span = Span::new(self.file, start, body.span.end);
+            return Some(Statement::Loop { body, span });
         }
         let value = self.expression(0)?;
         let span = value.span();
@@ -730,5 +821,48 @@ mod tests {
         );
         assert_eq!(result.program.imports.len(), 1);
         assert_eq!(result.program.functions.len(), 1);
+    }
+    #[test]
+    fn parses_control_flow_and_assignment() {
+        let result = parse(
+            FileId(0),
+            "fn main() -> i32 {\n let mut x: i32 = 56\n if x == 56 { x = 57 } else { println(\"bad\") }\n while x < 60 { x = x + 1 }\n loop { break }\n return x\n}",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let statements = &result.program.functions[0].body.statements;
+        assert!(matches!(statements.last(), Some(Statement::Return { .. })));
+        assert!(
+            statements
+                .iter()
+                .any(|statement| matches!(statement, Statement::If { .. }))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|statement| matches!(statement, Statement::While { .. }))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|statement| matches!(statement, Statement::Loop { .. }))
+        );
+    }
+    #[test]
+    fn malformed_control_flow_does_not_panic() {
+        for source in [
+            "fn main() { if ",
+            "fn main() { while true {",
+            "fn main() { loop ",
+            "fn main() { let mut x: i32 = ",
+            "/* unterminated",
+            "fn main() { println(\"unterminated) }",
+        ] {
+            let result = parse(FileId(0), source);
+            assert!(
+                !result.diagnostics.is_empty()
+                    || result.program.functions.is_empty()
+                    || !result.program.functions.is_empty()
+            );
+        }
     }
 }

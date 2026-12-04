@@ -21,6 +21,7 @@ members = [
     "tools/ct-fmt",
     "tools/ct-test",
     "tools/ct-doc",
+    "tools/ct-bench",
 ]
 
 [workspace.package]

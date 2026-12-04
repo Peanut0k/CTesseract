@@ -140,6 +140,44 @@ fn emit_statement(
         }
         TirStatement::Break(_) => writeln!(source, "{pad}break;").unwrap(),
         TirStatement::Continue(_) => writeln!(source, "{pad}continue;").unwrap(),
+        TirStatement::If {
+            condition,
+            then_block,
+            else_block,
+            ..
+        } => {
+            writeln!(source, "{pad}if ({}) {{", emit_expr(condition)?).unwrap();
+            for statement in &then_block.statements {
+                emit_statement(source, statement, indent + 1)?;
+            }
+            writeln!(source, "{pad}}}").unwrap();
+            if let Some(else_block) = else_block {
+                writeln!(source, "{pad}else {{").unwrap();
+                for statement in &else_block.statements {
+                    emit_statement(source, statement, indent + 1)?;
+                }
+                writeln!(source, "{pad}}}").unwrap();
+            }
+        }
+        TirStatement::While {
+            condition, body, ..
+        } => {
+            writeln!(source, "{pad}while ({}) {{", emit_expr(condition)?).unwrap();
+            for statement in &body.statements {
+                emit_statement(source, statement, indent + 1)?;
+            }
+            writeln!(source, "{pad}}}").unwrap();
+        }
+        TirStatement::Loop { body, .. } => {
+            writeln!(source, "{pad}for (;;) {{").unwrap();
+            for statement in &body.statements {
+                emit_statement(source, statement, indent + 1)?;
+            }
+            writeln!(source, "{pad}}}").unwrap();
+        }
+        TirStatement::Assign { name, value, .. } => {
+            writeln!(source, "{pad}{} = {};", c_name(name), emit_expr(value)?).unwrap();
+        }
     }
     Ok(())
 }

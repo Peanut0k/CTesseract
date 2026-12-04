@@ -19,6 +19,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ct-bench"
+version = "0.1.0"
+dependencies = [
+ "ct-lexer",
+ "ct-parser",
+ "ct-semantics",
+ "ct-source",
+]
+
+[[package]]
 name = "ct-build"
 version = "0.1.0"
 dependencies = [

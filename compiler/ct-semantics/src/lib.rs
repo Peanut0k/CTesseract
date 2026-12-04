@@ -71,12 +71,11 @@ impl Checker {
         let return_type = function.return_type.as_ref().map_or(Type::Void, ast_type);
         let mut statements = Vec::new();
         for statement in &function.body.statements {
-            statements.extend(self.check_statement(
-                statement,
-                &mut scope,
-                &mut locals,
-                &return_type,
-            ));
+            if let Some(statement) =
+                self.check_statement(statement, &mut scope, &mut locals, &return_type)
+            {
+                statements.push(statement);
+            }
         }
         let tail = function
             .body
@@ -85,7 +84,7 @@ impl Checker {
             .and_then(|expr| self.check_expr(expr, &mut scope, &locals));
         if return_type != Type::Void
             && tail.is_none()
-            && matches!(has_explicit_return(&function.body.statements), false)
+            && !has_explicit_return(&function.body.statements)
         {
             self.diagnostics.push(Diagnostic::error(
                 "CT3003",
@@ -141,7 +140,7 @@ impl Checker {
                     initializer.ty().clone()
                 };
                 if initializer.ty() != &inferred
-                    && matches!(compatible_assignment(initializer.ty(), &inferred), false)
+                    && !compatible_assignment(initializer.ty(), &inferred)
                 {
                     self.diagnostics.push(Diagnostic::error(
                         "CT3004",
@@ -198,7 +197,7 @@ impl Checker {
                 if let Some(value) = &value {
                     if *return_type != Type::Void
                         && value.ty() != return_type
-                        && matches!(compatible_assignment(value.ty(), return_type), false)
+                        && !compatible_assignment(value.ty(), return_type)
                     {
                         self.diagnostics.push(Diagnostic::error(
                             "CT3005",
@@ -227,12 +226,14 @@ impl Checker {
                 let mut nested_scope = OwnershipScope::default();
                 let mut statements = Vec::new();
                 for statement in &block.statements {
-                    statements.extend(self.check_statement(
+                    if let Some(statement) = self.check_statement(
                         statement,
                         &mut nested_scope,
                         &mut nested_locals,
                         return_type,
-                    ));
+                    ) {
+                        statements.push(statement);
+                    }
                 }
                 let tail = block
                     .tail
@@ -248,6 +249,90 @@ impl Checker {
             }
             Statement::Break(span) => Some(TirStatement::Break(*span)),
             Statement::Continue(span) => Some(TirStatement::Continue(*span)),
+            Statement::If {
+                condition,
+                then_block,
+                else_block,
+                span,
+            } => {
+                let condition = self.check_expr(condition, scope, locals)?;
+                if condition.ty() != &Type::Bool {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3010",
+                        "if condition must have type bool",
+                        Some(*span),
+                    ));
+                }
+                let then_tir = self.check_block(then_block, scope, locals, return_type)?;
+                let else_tir = else_block
+                    .as_ref()
+                    .and_then(|block| self.check_block(block, scope, locals, return_type));
+                Some(TirStatement::If {
+                    condition,
+                    then_block: then_tir,
+                    else_block: else_tir,
+                    span: *span,
+                })
+            }
+            Statement::While {
+                condition,
+                body,
+                span,
+            } => {
+                let condition = self.check_expr(condition, scope, locals)?;
+                if condition.ty() != &Type::Bool {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3010",
+                        "while condition must have type bool",
+                        Some(*span),
+                    ));
+                }
+                let body = self.check_block(body, scope, locals, return_type)?;
+                Some(TirStatement::While {
+                    condition,
+                    body,
+                    span: *span,
+                })
+            }
+            Statement::Loop { body, span } => {
+                let body = self.check_block(body, scope, locals, return_type)?;
+                Some(TirStatement::Loop { body, span: *span })
+            }
+            Statement::Assign { name, value, span } => {
+                let binding = scope.binding(name);
+                if binding.is_none() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT4001",
+                        format!("use of undeclared variable '{name}'"),
+                        Some(*span),
+                    ));
+                } else if matches!(binding.map(|binding| binding.mutable), Some(false)) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3011",
+                        format!("cannot assign to immutable variable '{name}'"),
+                        Some(*span),
+                    ));
+                }
+                let value = self.check_expr(value, scope, locals)?;
+                if let Some(declared) = locals.get(name) {
+                    if value.ty() != declared && !compatible_assignment(value.ty(), declared) {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT3012",
+                            format!(
+                                "cannot assign {} to {}",
+                                type_name(value.ty()),
+                                type_name(declared)
+                            ),
+                            Some(*span),
+                        ));
+                    }
+                }
+                Some(TirStatement::Assign {
+                    name: name.clone(),
+                    value,
+                    span: *span,
+                })
+            }
         }
     }
 
@@ -443,6 +528,39 @@ impl Checker {
             }
         }
     }
+
+    fn check_block(
+        &mut self,
+        block: &ct_parser::Block,
+        scope: &OwnershipScope,
+        locals: &HashMap<String, Type>,
+        return_type: &Type,
+    ) -> Option<TirBlock> {
+        let mut nested_locals = locals.clone();
+        let mut nested_scope = scope.inherit();
+        let mut statements = Vec::new();
+        for statement in &block.statements {
+            if let Some(statement) = self.check_statement(
+                statement,
+                &mut nested_scope,
+                &mut nested_locals,
+                return_type,
+            ) {
+                statements.push(statement);
+            }
+        }
+        let tail = block
+            .tail
+            .as_ref()
+            .and_then(|expr| self.check_expr(expr, &mut nested_scope, &nested_locals));
+        let ty = tail.as_ref().map_or(Type::Void, |expr| expr.ty().clone());
+        Some(TirBlock {
+            statements,
+            tail,
+            ty,
+            span: block.span,
+        })
+    }
 }
 
 fn ast_type(ty: &AstType) -> Type {
@@ -582,6 +700,22 @@ mod tests {
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT3001")
+        );
+    }
+
+    #[test]
+    fn reports_control_flow_assignment_to_immutable_binding() {
+        let parsed = parse(
+            ct_source::FileId(0),
+            "fn main() -> i32 {\n let x: i32 = 56\n if x == 56 {\n x = 57\n }\n}",
+        );
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let checked = check(&parsed.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT3011")
         );
     }
 }

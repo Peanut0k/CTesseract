@@ -70,6 +70,16 @@ cargo run -p ct -- doc
 cargo run -p ct -- clean
 \`\`\`
 
+## Compiler benchmarks
+
+Run deterministic lexer, parser, and frontend pipeline baselines with:
+
+```sh
+cargo run -p ct-bench -- 100
+```
+
+The benchmark reports median elapsed time across five samples for each requested iteration count.
+
 ## C Tesseract v0.1 bootstrap release
 
 D7 validation establishes the first native bootstrap release baseline:

@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    let mut x: i32 = 56
+    if x = 56 {
+        println("invalid")
+    }
+    return 0
+}

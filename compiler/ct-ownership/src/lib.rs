@@ -83,6 +83,16 @@ impl OwnershipScope {
         }
         Ok(binding)
     }
+
+    pub fn inherit(&self) -> Self {
+        Self {
+            bindings: self.bindings.clone(),
+        }
+    }
+
+    pub fn bindings(&self) -> &[(String, Binding)] {
+        &self.bindings
+    }
 }
 
 #[cfg(test)]

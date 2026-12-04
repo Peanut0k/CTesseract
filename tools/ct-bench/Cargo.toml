@@ -1,0 +1,19 @@
+[package]
+name = "ct-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ct-bench"
+path = "src/main.rs"
+
+[dependencies]
+ct-source = { path = "../../compiler/ct-source" }
+ct-lexer = { path = "../../compiler/ct-lexer" }
+ct-parser = { path = "../../compiler/ct-parser" }
+ct-semantics = { path = "../../compiler/ct-semantics" }
+
+[lints]
+workspace = true
