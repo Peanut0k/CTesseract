@@ -17,6 +17,10 @@ members = [
     "std/strings",
     "std/collections",
     "std/io",
+    "compiler/ct-build",
+    "tools/ct-fmt",
+    "tools/ct-test",
+    "tools/ct-doc",
 ]
 
 [workspace.package]

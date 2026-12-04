@@ -16,6 +16,10 @@ ct-parser = { path = "../ct-parser" }
 ct-semantics = { path = "../ct-semantics" }
 ct-tir = { path = "../ct-tir" }
 ct-codegen = { path = "../ct-codegen" }
+ct-build = { path = "../ct-build" }
+ct-fmt = { path = "../../tools/ct-fmt" }
+ct-test = { path = "../../tools/ct-test" }
+ct-doc = { path = "../../tools/ct-doc" }
 
 [lints]
 workspace = true

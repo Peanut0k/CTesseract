@@ -1,132 +1,315 @@
 use std::env;
 use std::fs;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
 
+use ct_build::{Manifest, write_default};
 use ct_codegen::compile_native;
+use ct_diagnostics::Severity;
 use ct_parser::parse;
 use ct_semantics::check;
 use ct_source::SourceMap;
 use ct_tir::verify;
 
 fn main() -> ExitCode {
-    let mut args = env::args_os().skip(1);
-    let first = args.next();
-    let (mode, path) = match first {
-        Some(option) if option == "check" => ("check", args.next()),
-        Some(option) if option == "build" => ("build", args.next()),
-        Some(option) if option == "run" => ("run", args.next()),
-        Some(path) => ("parse", Some(path)),
-        None => ("parse", None),
-    };
-
-    let Some(path) = path else {
-        eprintln!("usage: ct [check|build|run] <source.ct>");
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() {
+        eprintln!("usage: ct <check|build|run|test|fmt|doc|new|init|clean> [path]");
         return ExitCode::from(2);
-    };
+    }
 
-    let path_buf = std::path::PathBuf::from(path);
-    let source = match fs::read_to_string(&path_buf) {
+    match args[0].as_str() {
+        "check" => source_action(
+            &args
+                .get(1)
+                .cloned()
+                .map_or_else(|| project_entry(), PathBuf::from),
+            "check",
+        ),
+        "build" => source_action(
+            &args
+                .get(1)
+                .cloned()
+                .map_or_else(|| project_entry(), PathBuf::from),
+            "build",
+        ),
+        "run" => source_action(
+            &args
+                .get(1)
+                .cloned()
+                .map_or_else(|| project_entry(), PathBuf::from),
+            "run",
+        ),
+        "new" => init_project(args.get(1).map(String::as_str).unwrap_or("hello")),
+        "init" => init_project("."),
+        "test" => test_action(
+            args.get(1)
+                .map_or_else(|| PathBuf::from("tests"), PathBuf::from),
+        ),
+        "fmt" => fmt_action(
+            args.get(1)
+                .map_or_else(|| PathBuf::from("."), PathBuf::from),
+        ),
+        "doc" => doc_action(args.get(1).map_or_else(|| project_entry(), PathBuf::from)),
+        "clean" => clean_action(
+            args.get(1)
+                .map_or_else(|| PathBuf::from("."), PathBuf::from),
+        ),
+        _ => source_action(&PathBuf::from(&args[0]), "parse"),
+    }
+}
+
+fn project_entry() -> PathBuf {
+    if Path::new("ct.toml").is_file() {
+        if let Ok(manifest) = Manifest::load("ct.toml") {
+            return manifest.entry(".");
+        }
+    }
+    PathBuf::from("src/main.ct")
+}
+
+fn init_project(name: &str) -> ExitCode {
+    let project = if name == "." {
+        PathBuf::from(".")
+    } else {
+        PathBuf::from(name)
+    };
+    let package_name = project
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or(name);
+    match write_default(&project, package_name) {
+        Ok(()) => {
+            println!("initialized project {}", project.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("ct: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn source_action(path: &Path, mode: &str) -> ExitCode {
+    let source = match fs::read_to_string(path) {
         Ok(source) => source,
         Err(error) => {
-            eprintln!("ct: could not read {}: {error}", path_buf.display());
+            eprintln!("ct: could not read {}: {error}", path.display());
             return ExitCode::from(2);
         }
     };
-
     let mut sources = SourceMap::new();
-    let file_id = sources.add(path_buf.clone(), source.clone());
+    let file_id = sources.add(path.to_path_buf(), source.clone());
     let parsed = parse(file_id, &source);
-
-    let mut has_errors = false;
     for diagnostic in &parsed.diagnostics {
         eprintln!("{}", diagnostic.render(&sources));
-        if diagnostic.severity == ct_diagnostics::Severity::Error {
-            has_errors = true;
-        }
     }
-    if has_errors {
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == Severity::Error)
+    {
         return ExitCode::FAILURE;
     }
 
-    match mode {
-        "check" => {
-            let checked = check(&parsed.program);
-            for diagnostic in &checked.diagnostics {
-                eprintln!("{}", diagnostic.render(&sources));
-                if diagnostic.severity == ct_diagnostics::Severity::Error {
-                    has_errors = true;
-                }
-            }
-            if has_errors {
-                return ExitCode::FAILURE;
-            }
-            if !verify(&checked.tir) {
-                eprintln!("error[CT3999]: TIR-H verification failed");
-                return ExitCode::FAILURE;
-            }
-            println!(
-                "checked {} function(s) in {}",
-                checked.tir.functions.len(),
-                path_buf.display()
-            );
-        }
-        "build" | "run" => {
-            let checked = check(&parsed.program);
-            for diagnostic in &checked.diagnostics {
-                eprintln!("{}", diagnostic.render(&sources));
-                if diagnostic.severity == ct_diagnostics::Severity::Error {
-                    has_errors = true;
-                }
-            }
-            if has_errors {
-                return ExitCode::FAILURE;
-            }
-            if !verify(&checked.tir) {
-                eprintln!("error[CT3999]: TIR-H verification failed");
-                return ExitCode::FAILURE;
-            }
-
-            let destination = path_buf.with_extension("");
-            let executable = if mode == "build" {
-                destination.clone()
-            } else {
-                std::env::temp_dir().join(format!("ct-{}", std::process::id()))
-            };
-            if let Err(error) = compile_native(&checked.tir, &executable) {
-                eprintln!("ct: {error}");
-                return ExitCode::FAILURE;
-            }
-
-            if mode == "build" {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let mut permissions = fs::metadata(&destination).unwrap().permissions();
-                    permissions.set_mode(0o755);
-                    let _ = fs::set_permissions(&destination, permissions);
-                }
-                println!("built {}", destination.display());
-            } else {
-                let status = std::process::Command::new(&executable).status();
-                let _ = fs::remove_file(&executable);
-                return match status {
-                    Ok(status) if status.success() => ExitCode::SUCCESS,
-                    Ok(status) => ExitCode::from(status.code().unwrap_or(1).clamp(0, 255) as u8),
-                    Err(error) => {
-                        eprintln!("ct: could not run executable: {error}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-        }
-        _ => {
-            println!(
-                "parsed {} function(s) from {}",
-                parsed.program.functions.len(),
-                path_buf.display()
-            );
-        }
+    if mode == "parse" {
+        println!(
+            "parsed {} function(s) from {}",
+            parsed.program.functions.len(),
+            path.display()
+        );
+        return ExitCode::SUCCESS;
     }
 
-    ExitCode::SUCCESS
+    let checked = check(&parsed.program);
+    for diagnostic in &checked.diagnostics {
+        eprintln!("{}", diagnostic.render(&sources));
+    }
+    if checked
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == Severity::Error)
+    {
+        return ExitCode::FAILURE;
+    }
+    if !verify(&checked.tir) {
+        eprintln!("error[CT3999]: TIR-H verification failed");
+        return ExitCode::FAILURE;
+    }
+
+    if mode == "check" {
+        println!(
+            "checked {} function(s) in {}",
+            checked.tir.functions.len(),
+            path.display()
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    let destination = path.with_extension("");
+    let executable = if mode == "build" {
+        destination.clone()
+    } else {
+        env::temp_dir().join(format!("ct-{}", std::process::id()))
+    };
+    if let Err(error) = compile_native(&checked.tir, &executable) {
+        eprintln!("ct: {error}");
+        return ExitCode::FAILURE;
+    }
+
+    if mode == "build" {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(mut permissions) =
+                fs::metadata(&destination).map(|metadata| metadata.permissions())
+            {
+                permissions.set_mode(0o755);
+                let _ = fs::set_permissions(&destination, permissions);
+            }
+        }
+        println!("built {}", destination.display());
+        ExitCode::SUCCESS
+    } else {
+        match Command::new(&executable).status() {
+            Ok(status) => {
+                let _ = fs::remove_file(&executable);
+                if status.success() {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(status.code().unwrap_or(1).clamp(0, 255) as u8)
+                }
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&executable);
+                eprintln!("ct: could not run executable: {error}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+fn test_action(root: PathBuf) -> ExitCode {
+    let tests = ct_test::discover_tests(&root);
+    if tests.is_empty() {
+        println!("no CT tests found in {}", root.display());
+        return ExitCode::SUCCESS;
+    }
+    let mut failures = 0;
+    for test in tests {
+        let source = match fs::read_to_string(&test) {
+            Ok(source) => source,
+            Err(error) => {
+                eprintln!("ct: {}: {error}", test.display());
+                failures += 1;
+                continue;
+            }
+        };
+        let mut sources = SourceMap::new();
+        let file_id = sources.add(test.clone(), source.clone());
+        let parsed = parse(file_id, &source);
+        if parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error)
+        {
+            for diagnostic in parsed.diagnostics {
+                eprintln!("{}", diagnostic.render(&sources));
+            }
+            failures += 1;
+        } else {
+            let checked = check(&parsed.program);
+            if checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.severity == Severity::Error)
+            {
+                for diagnostic in checked.diagnostics {
+                    eprintln!("{}", diagnostic.render(&sources));
+                }
+                failures += 1;
+            } else if verify(&checked.tir) {
+                println!("ok {}", test.display());
+            } else {
+                eprintln!("ct: TIR-H verification failed: {}", test.display());
+                failures += 1;
+            }
+        }
+    }
+    if failures == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn fmt_action(root: PathBuf) -> ExitCode {
+    if root.is_file() {
+        return if ct_fmt::format_file(&root).is_ok() {
+            println!("formatted {}", root.display());
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+    let mut failures = 0;
+    let mut changed = 0;
+    format_tree(&root, &mut changed, &mut failures);
+    println!("formatted {changed} file(s)");
+    if failures == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn format_tree(root: &Path, changed: &mut usize, failures: &mut usize) {
+    let Ok(entries) = fs::read_dir(root) else {
+        *failures += 1;
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            format_tree(&path, changed, failures);
+        } else if path.extension().is_some_and(|extension| extension == "ct") {
+            match ct_fmt::format_file(&path) {
+                Ok(true) => *changed += 1,
+                Ok(false) => {}
+                Err(error) => {
+                    eprintln!("ct: {}: {error}", path.display());
+                    *failures += 1;
+                }
+            }
+        }
+    }
+}
+
+fn doc_action(source: PathBuf) -> ExitCode {
+    let output = PathBuf::from("build/doc");
+    match ct_doc::generate(&source, &output) {
+        Ok(()) => {
+            println!("generated documentation in {}", output.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("ct: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn clean_action(root: PathBuf) -> ExitCode {
+    let build = root.join("build");
+    match fs::remove_dir_all(&build) {
+        Ok(()) => {
+            println!("cleaned {}", build.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ct: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

@@ -44,3 +44,28 @@ D5 bootstrap components now include:
 - `std/io`: Rust-side console abstractions plus native `print` and `println` lowering.
 
 These components are bootstrap foundations, not a complete implementation of the D1 standard library.
+
+# Developer toolchain
+
+The D6 developer toolchain commands support:
+
+- `new` and `init`: create `ct.toml`, `src/main.ct`, and `tests/`.
+- `check`, `build`, and `run`: work with a project manifest entry or an explicit `.ct` file.
+- `test`: discover and semantically verify `.ct` test sources.
+- `fmt`: format bootstrap CT source files.
+- `doc`: generate a minimal HTML documentation page.
+- `clean`: remove the project `build/` directory.
+
+Example usage:
+
+\`\`\`sh
+cargo run -p ct -- new MyApp
+cargo run -p ct -- init
+cargo run -p ct -- check
+cargo run -p ct -- build
+cargo run -p ct -- run
+cargo run -p ct -- test
+cargo run -p ct -- fmt
+cargo run -p ct -- doc
+cargo run -p ct -- clean
+\`\`\`
