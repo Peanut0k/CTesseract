@@ -50,11 +50,22 @@ pub fn generate(program: &TirProgram) -> Result<LlvmOutput, String> {
     Ok(LlvmOutput { ir })
 }
 
+pub fn verify_native_tools() -> Result<(), String> {
+    match Command::new("clang").arg("--version").output() {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(_) => Err("LLVM verification unavailable: clang returned non-zero".into()),
+        Err(error) => Err(format!(
+            "LLVM verification unavailable: clang not found ({error})"
+        )),
+    }
+}
+
 pub fn compile_native(program: &TirProgram, output: &Path) -> Result<(), String> {
     let generated = generate(program)?;
     let ir_path = output.with_extension("ll");
     std::fs::write(&ir_path, generated.ir).map_err(|error| error.to_string())?;
 
+    verify_native_tools()?;
     let clang = Command::new("clang")
         .arg("-x")
         .arg("ir")

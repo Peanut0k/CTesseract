@@ -305,6 +305,11 @@ fn release_check_action() -> ExitCode {
         eprintln!("ct: release check failed: conformance suite");
         return ExitCode::FAILURE;
     }
+    let diagnostics = diagnostic_action(PathBuf::from("tests/diagnostics"));
+    if diagnostics != ExitCode::SUCCESS {
+        eprintln!("ct: release check failed: negative diagnostics");
+        return ExitCode::FAILURE;
+    }
     let smoke = source_action(&PathBuf::from("examples/hello.ct"), "run");
     if smoke != ExitCode::SUCCESS {
         eprintln!("ct: release check failed: native smoke run");
@@ -315,6 +320,61 @@ fn release_check_action() -> ExitCode {
     println!("ct: LLVM is opt-in through llvm-ir/llvm-build and remains under verification");
     println!("ct: LLVM and stable normative ABI remain unimplemented");
     ExitCode::SUCCESS
+}
+
+fn diagnostic_action(root: PathBuf) -> ExitCode {
+    let tests = ct_test::discover_tests(&root);
+    if tests.is_empty() {
+        eprintln!("ct: no diagnostic fixtures found in {}", root.display());
+        return ExitCode::FAILURE;
+    }
+    let mut failures = 0;
+    for test in tests {
+        let source = match fs::read_to_string(&test) {
+            Ok(source) => source,
+            Err(error) => {
+                eprintln!("ct: {}: {error}", test.display());
+                failures += 1;
+                continue;
+            }
+        };
+        let mut sources = SourceMap::new();
+        let file_id = sources.add(test.clone(), source.clone());
+        let parsed = parse(file_id, &source);
+        let checked = if parsed
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != Severity::Error)
+        {
+            Some(check(&parsed.program))
+        } else {
+            None
+        };
+        let has_error = parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error)
+            || checked.as_ref().is_some_and(|output| {
+                output
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.severity == Severity::Error)
+            });
+        if has_error {
+            println!("negative ok {}", test.display());
+        } else {
+            eprintln!(
+                "ct: diagnostic fixture unexpectedly passed: {}",
+                test.display()
+            );
+            failures += 1;
+        }
+    }
+    if failures == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 fn test_action(root: PathBuf) -> ExitCode {

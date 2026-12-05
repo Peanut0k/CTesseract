@@ -1,3 +1,3 @@
-fn broken() -> i32 {
-    missing
+fn main() {
+    let value = Missing
 }

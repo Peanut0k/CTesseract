@@ -1,5 +1,5 @@
 fn main() {
-    while true {
-        break
+    for value in 42 {
+        println(value)
     }
 }

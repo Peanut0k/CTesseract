@@ -24,9 +24,9 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C; explicit backend selection policy | Implemented for Linux bootstrap; not v1 backend |
-| LLVM backend | LLVM IR text and CLI scaffold implemented; LLVM/Clang verification unavailable in this environment | Bootstrap partial; Fail for normative v1 |
+| LLVM backend | LLVM IR text/CLI and native-tool verification diagnostics; Clang verification optional | Bootstrap partial; Fail for normative v1 native verification |
 | ABI | Primitive layouts and aggregate registry exist; struct/enum/vector/Optional/Result layouts remain unfrozen | Partial; not normative freeze |
-| Conformance suite | Unit tests plus array, match, Optional/Result fixtures | Expanded; not complete |
+| Conformance suite | Positive and negative conformance runner, arrays, match, For, Optional/Result fixtures | Expanded; normative complete suite not complete |
 | Fuzzing and incremental compilation | Persistent source fingerprint cache foundation; no build graph/dependency invalidation | Partial; Fail for full incremental v1 |
 | CLI/tools | Bootstrap CLI, fmt/test/doc/bench; LSP/package/debug stubs | Partial |
 
