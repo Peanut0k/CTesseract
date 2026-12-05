@@ -16,7 +16,7 @@ pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
     for declaration in &program.structs {
         writeln!(source, "typedef struct {{").unwrap();
         for field in &declaration.fields {
-            writeln!(source, "    {} {};", c_type(&field.ty), c_name(&field.name)).unwrap();
+            writeln!(source, "    {};", c_declaration(&field.ty, &field.name)).unwrap();
         }
         writeln!(source, "}} {};", c_name(&declaration.name)).unwrap();
     }
@@ -36,13 +36,7 @@ pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
             if index > 0 {
                 source.push_str(", ");
             }
-            write!(
-                source,
-                "{} {}",
-                c_type(&parameter.ty),
-                c_name(&parameter.name)
-            )
-            .unwrap();
+            write!(source, "{}", c_declaration(&parameter.ty, &parameter.name)).unwrap();
         }
         source.push_str(") {\n");
         for statement in &function.body.statements {
@@ -111,9 +105,8 @@ fn emit_statement(
             let value = emit_expr(&binding.value)?;
             writeln!(
                 source,
-                "{pad}{} {} = {value};",
-                c_type(&binding.ty),
-                c_name(&binding.name)
+                "{pad}{} = {value};",
+                c_declaration(&binding.ty, &binding.name)
             )
             .unwrap();
         }
@@ -121,13 +114,7 @@ fn emit_statement(
             name, ty, value, ..
         } => {
             let value = emit_expr(value)?;
-            writeln!(
-                source,
-                "{pad}const {} {} = {value};",
-                c_type(ty),
-                c_name(name)
-            )
-            .unwrap();
+            writeln!(source, "{pad}const {} = {value};", c_declaration(ty, name)).unwrap();
         }
         TirStatement::Return { value, .. } => {
             if let Some(value) = value {
@@ -276,9 +263,8 @@ fn emit_statement(
 fn emit_statement_to_string(statement: &TirStatement) -> Result<String, String> {
     match statement {
         TirStatement::Let(binding) => Ok(format!(
-            "{} {} = {}",
-            c_type(&binding.ty),
-            c_name(&binding.name),
+            "{} = {}",
+            c_declaration(&binding.ty, &binding.name),
             emit_expr(&binding.value)?
         )),
         TirStatement::Assign { name, value, .. } => {
@@ -418,8 +404,30 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
             let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();
             Ok(format!("{callee}({})", arguments?.join(", ")))
         }
+        TirExpr::ArrayLiteral { elements, ty, .. } => {
+            let mut emitted = Vec::new();
+            for element in elements {
+                emitted.push(emit_expr(element)?);
+            }
+            match ty {
+                Type::Array(inner, Some(length)) => Ok(format!(
+                    "({}[{length}]){{{}}}",
+                    c_type(inner),
+                    emitted.join(", ")
+                )),
+                _ => Ok(format!("{{{}}}", emitted.join(", "))),
+            }
+        }
         TirExpr::Index { object, index, .. } => {
-            Ok(format!("({})[{}]", emit_expr(object)?, emit_expr(index)?))
+            let object_expr = emit_expr(object)?;
+            let index_expr = emit_expr(index)?;
+            if let Type::Array(_, Some(length)) = object.ty() {
+                Ok(format!(
+                    "((({index_expr}) >= 0 && ({index_expr}) < {length}) ? ({object_expr})[({index_expr})] : (abort(), 0))"
+                ))
+            } else {
+                Ok(format!("({object_expr})[({index_expr})]"))
+            }
         }
         TirExpr::Match {
             scrutinee, arms, ..
@@ -485,6 +493,14 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
     }
 }
 
+fn c_declaration(ty: &Type, name: &str) -> String {
+    match ty {
+        Type::Array(inner, Some(length)) => format!("{} {}[{length}]", c_type(inner), c_name(name)),
+        Type::Array(inner, None) => format!("{}* {}", c_type(inner), c_name(name)),
+        _ => format!("{} {}", c_type(ty), c_name(name)),
+    }
+}
+
 fn c_type(ty: &Type) -> String {
     match ty {
         Type::Void => "void".into(),
@@ -502,6 +518,8 @@ fn c_type(ty: &Type) -> String {
         Type::F32 => "float".into(),
         Type::F64 => "double".into(),
         Type::String => "const char*".into(),
+        Type::Array(inner, _) => c_type(inner),
+        Type::Vector(inner) => format!("{}*", c_type(inner)),
         Type::Named(name) => c_name(name),
         Type::Never => "void".into(),
         _ => "void".into(),
@@ -538,6 +556,18 @@ fn escape_c_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_array_helpers_emit_c_forms() {
+        assert_eq!(
+            c_type(&Type::Array(Box::new(Type::I32), Some(3))),
+            "int32_t"
+        );
+        assert_eq!(
+            c_declaration(&Type::Array(Box::new(Type::I32), Some(3)), "values"),
+            "int32_t ct_values[3]"
+        );
+    }
 
     #[test]
     fn escapes_c_strings() {

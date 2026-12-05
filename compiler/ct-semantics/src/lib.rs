@@ -988,6 +988,33 @@ impl Checker {
                     span: *span,
                 })
             }
+            Expr::ArrayLiteral { elements, span } => {
+                let mut checked = Vec::new();
+                let mut element_type = Type::Error;
+                for (index, element) in elements.iter().enumerate() {
+                    if let Some(value) = self.check_expr(element, scope, locals) {
+                        if index == 0 {
+                            element_type = value.ty().clone();
+                        } else if value.ty() != &element_type {
+                            self.diagnostics.push(Diagnostic::error(
+                                "CT3019",
+                                "array literal elements must have the same type",
+                                Some(*span),
+                            ));
+                        }
+                        checked.push(value);
+                    }
+                }
+                if element_type == Type::Error && checked.is_empty() {
+                    element_type = Type::Void;
+                }
+                let length = u64::try_from(checked.len()).unwrap_or(u64::MAX);
+                Some(ct_tir::TirExpr::ArrayLiteral {
+                    elements: checked,
+                    ty: Type::Array(Box::new(element_type), Some(length)),
+                    span: *span,
+                })
+            }
             Expr::Index {
                 object,
                 index,
@@ -997,6 +1024,7 @@ impl Checker {
                 let index = self.check_expr(index, scope, locals)?;
                 let element_type = match object.ty() {
                     Type::Array(inner, _) => (**inner).clone(),
+                    Type::Vector(inner) => (**inner).clone(),
                     _ => {
                         self.diagnostics.push(Diagnostic::error(
                             "CT3017",
@@ -1094,11 +1122,21 @@ fn ast_type(ty: &AstType) -> Type {
             if arguments.is_empty() {
                 Type::from_name(path.last().map_or("", String::as_str))
             } else {
-                Type::Named(format!(
-                    "{}<{}>",
-                    path.last().map_or("", String::as_str),
-                    arguments.len()
-                ))
+                let name = path.last().map_or("", String::as_str);
+                if name == "Vector" && !arguments.is_empty() {
+                    Type::Vector(Box::new(ast_type(&arguments[0])))
+                } else if name == "Array" && !arguments.is_empty() {
+                    let element = ast_type(&arguments[0]);
+                    let length = arguments.get(1).and_then(|ty| match ty {
+                        AstType::Named { path, arguments } if arguments.is_empty() => {
+                            path.last().and_then(|literal| literal.parse::<u64>().ok())
+                        }
+                        _ => None,
+                    });
+                    Type::Array(Box::new(element), length)
+                } else {
+                    Type::Named(format!("{}<{}>", name, arguments.len()))
+                }
             }
         }
         AstType::Reference { mutable, inner } => Type::Reference {
@@ -1170,9 +1208,16 @@ fn numeric_common(left: &Type, right: &Type) -> Type {
 }
 
 fn compatible_assignment(source: &Type, target: &Type) -> bool {
-    source == target
-        || source == &Type::I32 && target.is_numeric()
-        || source == &Type::F64 && target == &Type::F32
+    match (source, target) {
+        (Type::Array(source_inner, _), Type::Array(target_inner, _))
+        | (Type::Array(source_inner, _), Type::Vector(target_inner))
+        | (Type::Vector(source_inner), Type::Vector(target_inner)) => source_inner == target_inner,
+        _ => {
+            source == target
+                || source == &Type::I32 && target.is_numeric()
+                || source == &Type::F64 && target == &Type::F32
+        }
+    }
 }
 
 fn type_name(ty: &Type) -> String {
@@ -1253,6 +1298,27 @@ impl Numeric for i32 { }",
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
         );
+    }
+
+    #[test]
+    fn validates_vector_type_lowering() {
+        let valid = parse(
+            FileId(0),
+            "fn main() { let values: Vector<i32> = [1, 2, 3] }",
+        );
+        let checked = check(&valid.program);
+        assert!(checked.diagnostics.is_empty(), "{:?}", checked.diagnostics);
+    }
+
+    #[test]
+    fn validates_homogeneous_array_literals() {
+        let valid = parse(FileId(0), "fn main() { let values = [1, 2, 3] }");
+        let checked = check(&valid.program);
+        assert!(!checked.diagnostics.iter().any(|d| d.code == "CT3019"));
+
+        let mixed = parse(FileId(0), "fn main() { let values = [1, true, 3] }");
+        let checked = check(&mixed.program);
+        assert!(checked.diagnostics.iter().any(|d| d.code == "CT3019"));
     }
 
     #[test]

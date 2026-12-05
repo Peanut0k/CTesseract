@@ -158,6 +158,10 @@ pub enum Expr {
         arms: Vec<MatchArm>,
         span: Span,
     },
+    ArrayLiteral {
+        elements: Vec<Expr>,
+        span: Span,
+    },
     Index {
         object: Box<Expr>,
         index: Box<Expr>,
@@ -222,6 +226,7 @@ impl Expr {
             | Self::Member { span, .. }
             | Self::StructLiteral { span, .. }
             | Self::Index { span, .. }
+            | Self::ArrayLiteral { span, .. }
             | Self::Match { span, .. } => *span,
         }
     }
@@ -601,6 +606,13 @@ impl Parser {
         })
     }
     fn ty(&mut self) -> Option<Type> {
+        if let TokenKind::Integer(value) = self.current().kind.clone() {
+            self.advance();
+            return Some(Type::Named {
+                path: vec![value],
+                arguments: Vec::new(),
+            });
+        }
         if self.eat(&TokenKind::Ampersand).is_some() {
             let mutable = self.eat(&TokenKind::Mut).is_some();
             let inner = self.ty()?;
@@ -1101,6 +1113,26 @@ impl Parser {
                     span,
                 })
             }
+            TokenKind::LeftBracket => {
+                let mut elements = Vec::new();
+                self.skip_separators();
+                while !self.at(&TokenKind::RightBracket) && !self.at(&TokenKind::Eof) {
+                    elements.push(self.expression(0)?);
+                    self.skip_separators();
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        break;
+                    }
+                    self.skip_separators();
+                }
+                let close = self.expect(
+                    &TokenKind::RightBracket,
+                    "expected closing bracket after array literal",
+                )?;
+                Some(Expr::ArrayLiteral {
+                    elements,
+                    span: Span::new(self.file, token.span.start, close.span.end),
+                })
+            }
             TokenKind::LeftParen => {
                 let value = self.expression(0)?;
                 self.expect(
@@ -1333,6 +1365,25 @@ fn main() { let p = Vector2 { x: 10, y: 20 } }",
         let result = parse(FileId(0), "fn main() { let value = numbers[0] }");
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert!(result.program.functions.len() == 1);
+    }
+
+    #[test]
+    fn parses_vector_generic_types() {
+        let result = parse(
+            FileId(0),
+            "fn main() { let values: Vector<i32> = [1, 2, 3] }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    }
+
+    #[test]
+    fn parses_array_literals_and_fixed_array_types() {
+        let result = parse(
+            FileId(0),
+            "fn main() { let values: Array<i32, 3> = [10, 20, 30] }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.functions.len(), 1);
     }
 
     #[test]

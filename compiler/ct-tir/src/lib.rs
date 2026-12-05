@@ -52,6 +52,11 @@ pub enum TirExpr {
         ty: Type,
         span: Span,
     },
+    ArrayLiteral {
+        elements: Vec<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
     Index {
         object: Box<TirExpr>,
         index: Box<TirExpr>,
@@ -92,6 +97,7 @@ impl TirExpr {
             | TirExpr::Member { ty, .. }
             | TirExpr::StructLiteral { ty, .. }
             | TirExpr::Index { ty, .. }
+            | TirExpr::ArrayLiteral { ty, .. }
             | TirExpr::Match { ty, .. } => ty,
         }
     }
