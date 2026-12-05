@@ -5,6 +5,20 @@ use ct_tir::{TirExpr, TirLiteral, TirProgram, TirStatement};
 use ct_types::Type;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendSelection {
+    GccDefault,
+    LlvmOptIn,
+}
+
+pub fn backend_selection(llvm_requested: bool) -> BackendSelection {
+    if llvm_requested {
+        BackendSelection::LlvmOptIn
+    } else {
+        BackendSelection::GccDefault
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendKind {
     GccC,
 }
@@ -235,8 +249,7 @@ fn emit_statement(
             writeln!(
                 source,
                 "{pad}    ct_index++;
-{pad}  }}
-{pad}}}"
+{pad}  }}"
             )
             .unwrap();
         }
@@ -668,6 +681,12 @@ fn escape_c_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backend_selection_is_explicit() {
+        assert_eq!(backend_selection(false), BackendSelection::GccDefault);
+        assert_eq!(backend_selection(true), BackendSelection::LlvmOptIn);
+    }
 
     #[test]
     fn gcc_backend_is_explicit_bootstrap() {

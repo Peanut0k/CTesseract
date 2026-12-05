@@ -119,9 +119,56 @@ impl SourceCache {
         self.entries.get(path.as_ref())
     }
 
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut entries: Vec<_> = self.entries.iter().collect();
+        entries.sort_by(|(left, _), (right, _)| left.cmp(right));
+        let mut output = String::new();
+        for (source_path, cached) in entries {
+            output.push_str(&format!(
+                "{}	{}
+",
+                cached.fingerprint,
+                source_path.display()
+            ));
+        }
+        std::fs::write(path, output).map_err(|error| error.to_string())
+    }
+
+    pub fn load(&mut self, path: impl AsRef<Path>) -> Result<usize, String> {
+        let path = path.as_ref();
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut count = 0;
+        for line in text.lines() {
+            let Some((fingerprint, source_path)) = line.split_once('\t') else {
+                continue;
+            };
+            let Ok(fingerprint) = fingerprint.parse::<u64>() else {
+                continue;
+            };
+            self.entries.insert(
+                PathBuf::from(source_path),
+                CachedSource {
+                    text: Arc::from(""),
+                    fingerprint,
+                },
+            );
+            count += 1;
+        }
+        Ok(count)
+    }
+
     pub fn is_changed(&self, path: impl AsRef<Path>, text: &str) -> bool {
         let path = path.as_ref();
         match self.entries.get(path) {
+            Some(entry) if entry.text.is_empty() => entry.fingerprint != fingerprint(text),
             Some(entry) => entry.text.as_ref() != text,
             None => true,
         }
@@ -155,6 +202,20 @@ mod tests {
         assert_eq!(file.line_column(3), Some((1, 3)));
         assert_eq!(file.line_column(4), Some((2, 1)));
     }
+    #[test]
+    fn source_cache_save_loads_fingerprints() {
+        let directory = std::env::temp_dir().join(format!("ct-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let path = directory.join("cache.txt");
+        let mut cache = SourceCache::default();
+        cache.get(directory.join("main.ct"), "fn main() {}");
+        cache.save(&path).unwrap();
+        let mut loaded = SourceCache::default();
+        assert_eq!(loaded.load(&path).unwrap(), 1);
+        assert!(loaded.lookup(directory.join("main.ct")).is_some());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
     #[test]
     fn source_cache_lookup_and_change_detection() {
         let mut cache = SourceCache::default();
