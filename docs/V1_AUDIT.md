@@ -20,12 +20,12 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
 | Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
 | Ownership and borrowing | Move/borrow conflict/field-move foundations | Not complete |
-| Async/concurrency | Reserved syntax, Send/Sync diagnostics, runtime capability metadata | Bootstrap/Not complete |
+| Async/concurrency | Reserved syntax, Send/Sync diagnostics, runtime/task metadata | Bootstrap/Not complete |
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C | Implemented for Linux bootstrap; not v1 backend |
 | LLVM backend | LLVM IR text and CLI scaffold implemented; LLVM/Clang verification unavailable in this environment | Bootstrap partial; Fail for normative v1 |
-| ABI | Primitive layouts frozen in metadata; aggregate layouts and stable ABI remain unfinished | Partial; not normative freeze |
+| ABI | Primitive layouts and aggregate registry exist; struct/enum/vector/Optional/Result layouts remain unfrozen | Partial; not normative freeze |
 | Conformance suite | Unit tests plus array, match, Optional/Result fixtures | Expanded; not complete |
 | Fuzzing and incremental compilation | Partial/incomplete | Fail |
 | CLI/tools | Bootstrap CLI, fmt/test/doc/bench; LSP/package/debug stubs | Partial |

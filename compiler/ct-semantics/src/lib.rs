@@ -323,6 +323,7 @@ impl Checker {
             }
         }
         Some(TirFunction {
+            task: ct_tir::TaskMetadata::default(),
             name: function.name.clone(),
             parameters: function
                 .parameters

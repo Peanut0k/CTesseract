@@ -233,8 +233,32 @@ pub struct TirParameter {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AsyncState {
+    Unsupported,
+    StateMachineReady,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskMetadata {
+    pub send: bool,
+    pub sync: bool,
+    pub async_state: AsyncState,
+}
+
+impl Default for TaskMetadata {
+    fn default() -> Self {
+        Self {
+            send: false,
+            sync: false,
+            async_state: AsyncState::Unsupported,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TirFunction {
+    pub task: TaskMetadata,
     pub name: String,
     pub parameters: Vec<TirParameter>,
     pub return_type: Type,
@@ -260,6 +284,59 @@ impl PrimitiveLayout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AggregateLayout {
     Unfrozen,
+    Frozen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AggregateKind {
+    Struct,
+    Enum,
+    Array,
+    Vector,
+    Optional,
+    Result,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AggregateLayoutMetadata {
+    pub kind: AggregateKind,
+    pub layout: AggregateLayout,
+    pub repr_c: bool,
+}
+
+pub const fn aggregate_layout(kind: AggregateKind) -> AggregateLayoutMetadata {
+    match kind {
+        AggregateKind::Struct => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Unfrozen,
+            repr_c: false,
+        },
+        AggregateKind::Enum => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Unfrozen,
+            repr_c: false,
+        },
+        AggregateKind::Array => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Frozen,
+            repr_c: true,
+        },
+        AggregateKind::Vector => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Unfrozen,
+            repr_c: false,
+        },
+        AggregateKind::Optional => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Unfrozen,
+            repr_c: false,
+        },
+        AggregateKind::Result => AggregateLayoutMetadata {
+            kind,
+            layout: AggregateLayout::Unfrozen,
+            repr_c: false,
+        },
+    }
 }
 
 pub fn primitive_layout(ty: &Type) -> Option<PrimitiveLayout> {
@@ -380,6 +457,38 @@ mod tests {
     }
 
     #[test]
+    fn task_metadata_defaults_to_unsupported_async() {
+        let task = TaskMetadata::default();
+        assert!(!task.send);
+        assert!(!task.sync);
+        assert_eq!(task.async_state, AsyncState::Unsupported);
+    }
+
+    #[test]
+    fn aggregate_layout_metadata_distinguishes_frozen_and_unfrozen() {
+        assert_eq!(
+            aggregate_layout(AggregateKind::Array).layout,
+            AggregateLayout::Frozen
+        );
+        assert_eq!(
+            aggregate_layout(AggregateKind::Struct).layout,
+            AggregateLayout::Unfrozen
+        );
+        assert_eq!(
+            aggregate_layout(AggregateKind::Enum).layout,
+            AggregateLayout::Unfrozen
+        );
+        assert_eq!(
+            aggregate_layout(AggregateKind::Optional).layout,
+            AggregateLayout::Unfrozen
+        );
+        assert_eq!(
+            aggregate_layout(AggregateKind::Result).layout,
+            AggregateLayout::Unfrozen
+        );
+    }
+
+    #[test]
     fn primitive_layout_metadata_is_fixed() {
         assert_eq!(
             primitive_layout(&Type::I32),
@@ -419,6 +528,7 @@ mod tests {
             constructors: vec![],
             destructors: vec![],
             functions: vec![TirFunction {
+                task: TaskMetadata::default(),
                 name: "main".into(),
                 parameters: vec![],
                 return_type: Type::Void,
@@ -440,6 +550,7 @@ mod tests {
             constructors: vec![],
             destructors: vec![],
             functions: vec![TirFunction {
+                task: TaskMetadata::default(),
                 name: "main".into(),
                 parameters: vec![],
                 return_type: Type::Void,

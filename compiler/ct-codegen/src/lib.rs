@@ -204,15 +204,28 @@ fn emit_statement(
             body,
             ..
         } => {
-            let iterable = emit_expr(iterable)?;
-            let length_expr = "0";
+            let iterable_expr = emit_expr(iterable)?;
+            let (element_type, length_expr) = match iterable.ty() {
+                Type::Array(inner, Some(length)) => (c_type(inner), length.to_string()),
+                Type::Array(inner, None) => (
+                    c_type(inner),
+                    format!("sizeof({iterable_expr}) / sizeof({})", c_type(inner)),
+                ),
+                Type::Vector(inner) => {
+                    return Err(format!(
+                        "native vector for-in lowering is not implemented for {}",
+                        c_type(inner)
+                    ));
+                }
+                _ => return Err("for-in iterable requires Array or Vector".into()),
+            };
             let variable = c_name(variable);
             writeln!(
                 source,
                 "{pad}{{
 {pad}  size_t ct_index = 0;
 {pad}  while (ct_index < {length_expr}) {{
-{pad}    int32_t {variable} = ({iterable})[ct_index];
+{pad}    {element_type} {variable} = ({iterable_expr})[ct_index];
 ",
             )
             .unwrap();
