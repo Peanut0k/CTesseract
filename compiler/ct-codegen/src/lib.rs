@@ -316,6 +316,10 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
             TirLiteral::String(value) => format!("\"{}\"", escape_c_string(value)),
         }),
         TirExpr::Name { name, .. } => Ok(c_name(name)),
+        TirExpr::Try { operand, .. } => Err(format!(
+            "native lowering does not yet implement propagation for {}",
+            emit_expr(operand)?
+        )),
         TirExpr::Unary {
             operator, operand, ..
         } => Ok(format!("({operator}{})", emit_expr(operand)?)),
@@ -545,6 +549,12 @@ fn c_type(ty: &Type) -> String {
         Type::String => "const char*".into(),
         Type::Array(inner, _) => c_type(inner),
         Type::Vector(inner) => format!("{}*", c_type(inner)),
+        Type::Optional(inner) => format!("struct_ct_optional_{}", c_name(&format!("{:?}", inner))),
+        Type::Result(ok, err) => format!(
+            "struct_ct_result_{}_{}",
+            c_name(&format!("{:?}", ok)),
+            c_name(&format!("{:?}", err))
+        ),
         Type::Named(name) => c_name(name),
         Type::Never => "void".into(),
         _ => "void".into(),

@@ -63,6 +63,11 @@ pub enum TirExpr {
         ty: Type,
         span: Span,
     },
+    Try {
+        operand: Box<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
     Match {
         scrutinee: Box<TirExpr>,
         arms: Vec<TirMatchArm>,
@@ -101,6 +106,7 @@ impl TirExpr {
             | TirExpr::Call { ty, .. }
             | TirExpr::Member { ty, .. }
             | TirExpr::StructLiteral { ty, .. }
+            | TirExpr::Try { ty, .. }
             | TirExpr::Index { ty, .. }
             | TirExpr::ArrayLiteral { ty, .. }
             | TirExpr::Match { ty, .. } => ty,

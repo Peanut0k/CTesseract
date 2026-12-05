@@ -740,6 +740,26 @@ impl Checker {
                 ty: Type::Bool,
                 span: *span,
             }),
+            Expr::Try { operand, span } => {
+                let operand = self.check_expr(operand, scope, locals)?;
+                let ty = match operand.ty() {
+                    Type::Optional(inner) => (**inner).clone(),
+                    Type::Result(ok, _) => (**ok).clone(),
+                    _ => {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT6010",
+                            "postfix ? requires Optional<T> or Result<T, E>",
+                            Some(*span),
+                        ));
+                        Type::Error
+                    }
+                };
+                Some(ct_tir::TirExpr::Try {
+                    operand: Box::new(operand),
+                    ty,
+                    span: *span,
+                })
+            }
             Expr::Unary {
                 operator,
                 operand,
@@ -1132,7 +1152,14 @@ fn ast_type(ty: &AstType) -> Type {
                 Type::from_name(path.last().map_or("", String::as_str))
             } else {
                 let name = path.last().map_or("", String::as_str);
-                if name == "Vector" && !arguments.is_empty() {
+                if name == "Optional" && !arguments.is_empty() {
+                    Type::Optional(Box::new(ast_type(&arguments[0])))
+                } else if name == "Result" && arguments.len() >= 2 {
+                    Type::Result(
+                        Box::new(ast_type(&arguments[0])),
+                        Box::new(ast_type(&arguments[1])),
+                    )
+                } else if name == "Vector" && !arguments.is_empty() {
                     Type::Vector(Box::new(ast_type(&arguments[0])))
                 } else if name == "Array" && !arguments.is_empty() {
                     let element = ast_type(&arguments[0]);
@@ -1340,6 +1367,25 @@ impl Numeric for i32 { }",
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5018")
         );
+    }
+
+    #[test]
+    fn validates_optional_and_result_try_types() {
+        let optional = parse(
+            FileId(0),
+            "fn maybe() -> Optional<i32> { 1 }
+fn main() { let value = maybe()? }",
+        );
+        let checked = check(&optional.program);
+        assert!(
+            !checked.diagnostics.iter().any(|d| d.code == "CT6010"),
+            "{:?}",
+            checked.diagnostics
+        );
+
+        let invalid = parse(FileId(0), "fn main() { let value = 42? }");
+        let checked = check(&invalid.program);
+        assert!(checked.diagnostics.iter().any(|d| d.code == "CT6010"));
     }
 
     #[test]

@@ -115,4 +115,4 @@ v0.6 reserves compile-time, macro, and reflection constructs with explicit unsup
 
 ## v0.9 core backlog
 
-Array index syntax, enum declarations, and explicit match unsupported diagnostics are now in the bootstrap implementation. LLVM, full pattern lowering, full collections, ABI conformance, and target expansion remain ahead.
+Array and indexing, fixed array literals, `Vector<T>`, enum payload declarations, and bootstrap match lowering are implemented in the native subset. Guarded arms, binding patterns, Optional/Result postfix `?`, full collections, LLVM, ABI conformance, and target expansion remain ahead; unsupported constructs must diagnose rather than silently approximate.

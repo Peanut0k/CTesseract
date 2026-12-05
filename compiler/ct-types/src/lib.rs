@@ -23,6 +23,8 @@ pub enum Type {
     Reference { mutable: bool, inner: Box<Type> },
     Array(Box<Type>, Option<u64>),
     Vector(Box<Type>),
+    Optional(Box<Type>),
+    Result(Box<Type>, Box<Type>),
     Shared(Box<Type>),
     Weak(Box<Type>),
     Future(Box<Type>),
@@ -113,6 +115,11 @@ impl TypeEnvironment {
             }
             Type::Array(inner, length) => Type::Array(Box::new(self.substitute(inner)), *length),
             Type::Vector(inner) => Type::Vector(Box::new(self.substitute(inner))),
+            Type::Optional(inner) => Type::Optional(Box::new(self.substitute(inner))),
+            Type::Result(ok, err) => Type::Result(
+                Box::new(self.substitute(ok)),
+                Box::new(self.substitute(err)),
+            ),
             Type::Reference { mutable, inner } => Type::Reference {
                 mutable: *mutable,
                 inner: Box::new(self.substitute(inner)),

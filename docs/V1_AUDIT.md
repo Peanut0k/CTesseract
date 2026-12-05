@@ -1,0 +1,93 @@
+# C Tesseract v1.0 Audit
+
+**Audit date:** 2026-12-05
+**Repository baseline:** live `main`
+**Overall status:** NOT READY FOR v1.0
+
+This audit distinguishes design completeness, bootstrap implementation, and v1.0 acceptance. It is based on live compiler and repository code, not the normative specification alone.
+
+## Audit Summary
+
+| Area | Live status | v1.0 assessment |
+|---|---|---|
+| Source, lexer, parser, diagnostics | Implemented for a bootstrap subset | Partial |
+| Basic types and local inference | Implemented | Partial |
+| Generics and traits | Syntax/models/limited validation | Not complete |
+| Structs | Bootstrap declarations/literals/member access and C layout | Partial |
+| Arrays | Literals, fixed types, indexing, bounds bootstrap | Partial |
+| Vector | Type lowering plus Rust-backed std scaffold | Partial |
+| Enums | Payload-aware declarations and bootstrap match lowering | Partial |
+| Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
+| Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
+| Ownership and borrowing | Move/borrow conflict/field-move foundations | Not complete |
+| Async/concurrency | Reserved diagnostics and runtime capability scaffolds | Not complete |
+| Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
+| Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
+| Native backend | GCC lowering to C | Implemented for Linux bootstrap; not v1 backend |
+| LLVM backend | Not implemented | Fail |
+| ABI | Not normative/final; GCC/C bootstrap representation | Fail |
+| Conformance suite | Sparse fixtures and unit tests | Not complete |
+| Fuzzing and incremental compilation | Partial/incomplete | Fail |
+| CLI/tools | Bootstrap CLI, fmt/test/doc/bench; LSP/package/debug stubs | Partial |
+
+## Implemented Bootstrap Areas
+
+- Handwritten lexer, recursive-descent parser and Pratt expressions.
+- Source spans and structured diagnostics.
+- Local/type inference and basic typed TIR-H.
+- C-style control flow, assignments and compound assignments.
+- Nominal struct declarations, literals, field access and C layout.
+- Array literals, fixed `Array<T, N>`, `Vector<T>` type lowering and postfix indexing.
+- Payload-aware enum declarations.
+- Literal/wildcard/binding/guarded match TIR and C ternary lowering foundations.
+- Optional/Result type variants and postfix `?` semantic recognition.
+- Partial move and borrow conflict checks.
+- Bootstrap CLI check/build/run/test/fmt/doc/new/init/clean flows.
+
+## Explicitly Not Implemented
+
+- Full enum payload binding extraction and final enum ABI representation.
+- Complete exhaustive match checking and pattern scope semantics.
+- Native Optional/Result propagation lowering.
+- Dynamic collection operations and full collection-family behavior.
+- Collection for-each lowering.
+- Complete generics, monomorphization and overload resolution.
+- Full trait dispatch, associated-type identity, GAT and structural adaptation.
+- Complete lifetimes, borrowing, Shared/Weak runtime semantics and GC roots.
+- Async state machines, scheduler, threads, atomics and channels.
+- Send/Sync safety verification and migration checks.
+- Macros, comptime execution engine and reflection.
+- LLVM backend and multi-target lowering.
+- Normative stable ABI and release configuration.
+- Complete conformance and negative diagnostic corpus.
+- Incremental compilation, lexer/parser fuzz coverage and reproducible release verification.
+
+## Backend and ABI Assessment
+
+The live native backend lowers TIR to C and invokes GCC for Linux executables. This is suitable for the bootstrap target, but it is not a v1.0 backend:
+
+1. GCC/C lowering is implementation-specific.
+2. No LLVM IR pipeline or target abstraction is implemented.
+3. Fixed enum/Optional/Result layouts are not normative stable ABI layouts.
+4. Unsafe-free semantics and checked indexing are not preserved across a complete target matrix.
+5. Exception, GC and async state lowering do not exist as ABI representations.
+
+## v1.0 Acceptance Criteria
+
+v1.0 may be marked ready only when all of the following are true:
+
+- Normative language features have positive and negative conformance tests.
+- Frontend, ownership, generics and trait dispatch are complete for the specified subset.
+- Match, enums, Optional/Result, exceptions/defer and collection operations have final lowering and ABI semantics.
+- Async/await, tasks, Send/Sync and synchronization have verified lowering.
+- A real LLVM backend replaces or isolates GCC as a documented bootstrap-only fallback.
+- Stable ABI layouts and diagnostics are frozen and published.
+- Incremental compilation and cache identity are integrated.
+- Fuzzing covers lexer/parser/semantic/codegen paths.
+- Supported targets preserve semantics or diagnose unsupported behavior.
+- Full workspace tests, clippy, conformance, native smoke tests and release checks pass reproducibly.
+- Documentation and implementation status agree.
+
+## Final Verdict
+
+**C Tesseract v1.0 is not complete.** The repository has a working native bootstrap compiler and several v0.x foundations, but it lacks the backend, ABI, concurrency, ownership, full type-system, collection, conformance and toolchain completion required for a stable v1.0 release.

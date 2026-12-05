@@ -153,6 +153,10 @@ pub enum Expr {
         fields: Vec<(String, Expr)>,
         span: Span,
     },
+    Try {
+        operand: Box<Expr>,
+        span: Span,
+    },
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
@@ -232,6 +236,7 @@ impl Expr {
             | Self::StructLiteral { span, .. }
             | Self::Index { span, .. }
             | Self::ArrayLiteral { span, .. }
+            | Self::Try { span, .. }
             | Self::Match { span, .. } => *span,
         }
     }
@@ -992,6 +997,15 @@ impl Parser {
                 };
                 continue;
             }
+            if self.eat(&TokenKind::Question).is_some() {
+                let start = left.span().start;
+                let end = self.previous_span().end;
+                left = Expr::Try {
+                    operand: Box::new(left),
+                    span: Span::new(self.file, start, end),
+                };
+                continue;
+            }
             if self.at(&TokenKind::Dot) {
                 if 14 < min_precedence {
                     break;
@@ -1491,6 +1505,16 @@ impl Numeric for i32 { }",
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(result.program.impls.len(), 1);
         assert_eq!(result.program.impls[0].trait_name, "Numeric");
+    }
+
+    #[test]
+    fn parses_postfix_try_expression() {
+        let result = parse(
+            FileId(0),
+            "fn maybe() -> Optional<i32> { Empty }
+fn main() { let value = maybe()? }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     }
 
     #[test]

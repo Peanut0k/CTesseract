@@ -348,8 +348,8 @@ Known bootstrap limitations:
 - Array types and postfix indexing syntax are implemented as bootstrap foundations.
 - Nominal struct declarations, struct literals, field access and mutation, C layout generation, and field diagnostics are implemented; methods and inheritance remain ahead.
 - C-style for-loops are implemented; collection for-loops remain unsupported.
-- Enum declarations and match diagnostics are foundations; full pattern lowering remains unsupported.
-- Optional/Result propagation is not implemented.
+- Enum declarations, payload variants, literal/wildcard/binding match patterns and guarded match lowering are bootstrap foundations; enum payload binding extraction and final ABI lowering remain incomplete.
+- Optional/Result types and postfix `?` type recognition are bootstrap foundations; native propagation lowering remains unsupported.
 - Incremental compilation is not fully integrated.
 
 ## 11. Next implementation order
