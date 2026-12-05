@@ -23,6 +23,10 @@ pub enum Type {
     Reference { mutable: bool, inner: Box<Type> },
     Shared(Box<Type>),
     Weak(Box<Type>),
+    Future(Box<Type>),
+    Task(Box<Type>),
+    Sendable,
+    Syncable,
     Generic(String),
     Error,
 }

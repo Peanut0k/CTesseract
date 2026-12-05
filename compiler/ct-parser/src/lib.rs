@@ -252,6 +252,15 @@ impl Parser {
                 if let Some(item) = self.import_declaration() {
                     imports.push(item);
                 }
+            } else if self.at(&TokenKind::Async) {
+                self.advance();
+                if self.at(&TokenKind::Fn) {
+                    self.error_here("CT6001", "async functions are reserved; state-machine lowering is not implemented yet");
+                    self.synchronize_top_level();
+                } else {
+                    self.error_here("CT6002", "expected fn after async");
+                    self.synchronize_top_level();
+                }
             } else if self.at(&TokenKind::Fn) {
                 if let Some(item) = self.function() {
                     functions.push(item);
@@ -890,6 +899,14 @@ impl Parser {
     fn prefix(&mut self) -> Option<Expr> {
         let token = self.advance();
         match token.kind {
+            TokenKind::Await => {
+                self.diagnostics.push(Diagnostic::error(
+                    "CT6003",
+                    "await lowering is not implemented yet",
+                    Some(token.span),
+                ));
+                None
+            }
             TokenKind::Identifier(name) => {
                 if self.at(&TokenKind::LeftBrace) {
                     self.advance();
@@ -1204,6 +1221,24 @@ impl Numeric for i32 { }",
         assert_eq!(result.program.structs.len(), 1);
         assert_eq!(result.program.structs[0].name, "Vector2");
         assert_eq!(result.program.structs[0].fields.len(), 2);
+    }
+
+    #[test]
+    fn rejects_unimplemented_async_and_await() {
+        let async_result = parse(FileId(0), "async fn download() {}");
+        assert!(
+            async_result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT6001")
+        );
+        let await_result = parse(FileId(0), "fn main() { await download() }");
+        assert!(
+            await_result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT6003")
+        );
     }
 
     #[test]

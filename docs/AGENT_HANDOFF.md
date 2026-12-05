@@ -432,3 +432,7 @@ The project is past planning and has a working native bootstrap compiler, but it
 ## Basic usability status
 
 Mixed print arguments, compound assignment, C-style for loops, and primitive String conversion are implemented in the bootstrap compiler.
+
+## v0.5 status
+
+Async/await are reserved and diagnosed until state-machine lowering exists. Task state and Send/Sync capability structures are scaffolded. Threads, atomics, channels, mutexes, and synchronization primitives are not native-runtime complete.

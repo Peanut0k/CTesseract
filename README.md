@@ -104,3 +104,7 @@ v0.3 is in progress. The compiler now recognizes trait/interface declarations, g
 ## Basic usability backfill
 
 The bootstrap compiler now supports mixed `print`/`println` arguments, compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`), C-style `for` loops, and primitive `String(...)` conversion. These features are implemented as bootstrap constructs and remain subject to the documented diagnostics and limitations.
+
+## v0.5 concurrency foundations
+
+v0.5 has reserved syntax and runtime capability foundations for async/await, threads/tasks, Send/Sync, atomics, mutexes, channels, and synchronization. State-machine lowering, scheduler execution, and unsafe-free concurrent native lowering remain unimplemented.
