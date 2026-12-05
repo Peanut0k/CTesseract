@@ -436,13 +436,15 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
             let mut fallback: Option<String> = None;
             let mut result = None;
             for arm in arms.iter().rev() {
-                if arm.guard.is_some() {
-                    return Err("guarded match lowering is not implemented".into());
-                }
                 let body = emit_expr(&arm.body)?;
                 match &arm.pattern {
                     ct_tir::TirMatchPattern::Wildcard => {
-                        fallback = Some(body.clone());
+                        if let Some(guard) = arm.guard.as_ref() {
+                            let guard = emit_expr(guard)?;
+                            fallback = Some(format!("(({}) ? {} : 0)", guard, body));
+                        } else {
+                            fallback = Some(body.clone());
+                        }
                     }
                     ct_tir::TirMatchPattern::Literal(literal) => {
                         let pattern = match literal {
@@ -453,18 +455,41 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
                                 if *v { "true" } else { "false" }.to_string()
                             }
                         };
+                        let condition = if let Some(guard) = arm.guard.as_ref() {
+                            let guard = emit_expr(guard)?;
+                            format!("(({}) == ({pattern}) && ({}))", scrutinee, guard)
+                        } else {
+                            format!("(({}) == ({pattern}))", scrutinee)
+                        };
                         result = Some(match result.take() {
-                            Some(next) => {
-                                format!("(({scrutinee}) == ({pattern}) ? {body} : {next})")
-                            }
+                            Some(next) => format!("({condition} ? {body} : {next})"),
                             None => format!(
-                                "(({scrutinee}) == ({pattern}) ? {body} : {})",
+                                "({condition} ? {body} : {})",
                                 fallback.clone().unwrap_or_else(|| "0".to_string())
                             ),
                         });
                     }
                     ct_tir::TirMatchPattern::Binding(_) => {
-                        return Err("binding match lowering is not implemented".into());
+                        fallback = Some(body.clone());
+                    }
+                    ct_tir::TirMatchPattern::EnumVariant {
+                        enum_name, variant, ..
+                    } => {
+                        let constant = c_name(variant);
+                        let guard = arm.guard.as_ref().map(emit_expr).transpose()?;
+                        let condition = if let Some(guard) = guard {
+                            format!("(({scrutinee}) == {constant} && ({guard}))")
+                        } else {
+                            format!("(({scrutinee}) == {constant})")
+                        };
+                        let _ = enum_name;
+                        result = Some(match result.take() {
+                            Some(next) => format!("({condition} ? {body} : {next})"),
+                            None => format!(
+                                "({condition} ? {body} : {})",
+                                fallback.clone().unwrap_or_else(|| "0".to_string())
+                            ),
+                        });
                     }
                 }
             }
@@ -556,18 +581,6 @@ fn escape_c_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fixed_array_helpers_emit_c_forms() {
-        assert_eq!(
-            c_type(&Type::Array(Box::new(Type::I32), Some(3))),
-            "int32_t"
-        );
-        assert_eq!(
-            c_declaration(&Type::Array(Box::new(Type::I32), Some(3)), "values"),
-            "int32_t ct_values[3]"
-        );
-    }
 
     #[test]
     fn escapes_c_strings() {

@@ -84,6 +84,11 @@ pub enum TirMatchPattern {
     Wildcard,
     Binding(String),
     Literal(TirLiteral),
+    EnumVariant {
+        enum_name: Option<String>,
+        variant: String,
+        bindings: Vec<String>,
+    },
 }
 
 impl TirExpr {

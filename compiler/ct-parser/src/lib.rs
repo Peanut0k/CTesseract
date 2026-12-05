@@ -181,6 +181,11 @@ pub enum MatchPattern {
     Wildcard,
     Binding(String),
     Literal(Expr),
+    EnumVariant {
+        enum_name: Option<String>,
+        variant: String,
+        bindings: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -537,8 +542,7 @@ impl Parser {
                             &TokenKind::Equal,
                             "expected equals sign in associated type binding",
                         )?;
-                        let ty = self.ty()?;
-                        associated_bindings.push((name, ty));
+                        associated_bindings.push((name, self.ty()?));
                     }
                 } else {
                     self.advance();
@@ -566,8 +570,28 @@ impl Parser {
         let mut variants = Vec::new();
         self.skip_separators();
         while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
-            let variant = self.identifier("expected enum variant name")?;
-            variants.push(variant);
+            let variant_start = self.current_span().start;
+            let variant_name = self.identifier("expected enum variant name")?;
+            let mut payload = Vec::new();
+            if self.eat(&TokenKind::LeftParen).is_some() {
+                while !self.at(&TokenKind::RightParen) && !self.at(&TokenKind::Eof) {
+                    payload.push(self.ty()?);
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        break;
+                    }
+                    self.skip_separators();
+                }
+                self.expect(
+                    &TokenKind::RightParen,
+                    "expected closing parenthesis after enum variant payload",
+                )?;
+            }
+            let variant_end = self.previous_span().end;
+            variants.push(EnumVariant {
+                name: variant_name,
+                payload,
+                span: Span::new(self.file, variant_start, variant_end),
+            });
             let _ = self.eat(&TokenKind::Comma);
             self.skip_separators();
         }
@@ -1029,6 +1053,46 @@ impl Parser {
                         self.advance();
                         if name == "_" {
                             MatchPattern::Wildcard
+                        } else if self.eat(&TokenKind::Dot).is_some() {
+                            let variant =
+                                self.identifier("expected enum variant name after dot")?;
+                            let mut bindings = Vec::new();
+                            if self.eat(&TokenKind::LeftParen).is_some() {
+                                while !self.at(&TokenKind::RightParen) && !self.at(&TokenKind::Eof)
+                                {
+                                    bindings
+                                        .push(self.identifier("expected enum payload binding")?);
+                                    if self.eat(&TokenKind::Comma).is_none() {
+                                        break;
+                                    }
+                                }
+                                self.expect(
+                                    &TokenKind::RightParen,
+                                    "expected closing parenthesis after enum payload pattern",
+                                )?;
+                            }
+                            MatchPattern::EnumVariant {
+                                enum_name: Some(name),
+                                variant,
+                                bindings,
+                            }
+                        } else if self.eat(&TokenKind::LeftParen).is_some() {
+                            let mut bindings = Vec::new();
+                            while !self.at(&TokenKind::RightParen) && !self.at(&TokenKind::Eof) {
+                                bindings.push(self.identifier("expected enum payload binding")?);
+                                if self.eat(&TokenKind::Comma).is_none() {
+                                    break;
+                                }
+                            }
+                            self.expect(
+                                &TokenKind::RightParen,
+                                "expected closing parenthesis after enum payload pattern",
+                            )?;
+                            MatchPattern::EnumVariant {
+                                enum_name: None,
+                                variant: name,
+                                bindings,
+                            }
                         } else {
                             MatchPattern::Binding(name)
                         }
@@ -1311,7 +1375,14 @@ pub struct StructDeclaration {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumDeclaration {
     pub name: String,
-    pub variants: Vec<String>,
+    pub variants: Vec<EnumVariant>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnumVariant {
+    pub name: String,
+    pub payload: Vec<Type>,
     pub span: Span,
 }
 
@@ -1420,6 +1491,19 @@ impl Numeric for i32 { }",
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(result.program.impls.len(), 1);
         assert_eq!(result.program.impls[0].trait_name, "Numeric");
+    }
+
+    #[test]
+    fn parses_payload_enum_and_enum_match_patterns() {
+        let result = parse(
+            FileId(0),
+            "enum NetworkState { Disconnected, Connecting(String), Connected(i32) }
+fn main(NetworkState state) { match state { NetworkState.Connecting(address) => 1, _ => 0 } }",
+        );
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(result.program.enums.len(), 1);
+        assert_eq!(result.program.enums[0].variants.len(), 3);
+        assert_eq!(result.program.enums[0].variants[1].payload.len(), 1);
     }
 
     #[test]

@@ -85,12 +85,12 @@ pub fn check(program: &Program) -> SemanticsOutput {
         }
         let mut variants: std::collections::HashSet<String> = std::collections::HashSet::new();
         for variant in &declaration.variants {
-            if !variants.insert(variant.clone()) {
+            if !variants.insert(variant.name.clone()) {
                 checker.diagnostics.push(Diagnostic::error(
                     "CT5018",
                     format!(
                         "duplicate variant '{}' in enum '{}'",
-                        variant, declaration.name
+                        variant.name, declaration.name
                     ),
                     Some(declaration.span),
                 ));
@@ -933,6 +933,15 @@ impl Checker {
                             ));
                             ct_tir::TirMatchPattern::Binding(name.clone())
                         }
+                        MatchPattern::EnumVariant {
+                            enum_name,
+                            variant,
+                            bindings,
+                        } => ct_tir::TirMatchPattern::EnumVariant {
+                            enum_name: enum_name.clone(),
+                            variant: variant.clone(),
+                            bindings: bindings.clone(),
+                        },
                         MatchPattern::Literal(literal) => {
                             let checked = self.check_expr(literal, scope, locals)?;
                             match checked {
@@ -1330,6 +1339,21 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5018")
+        );
+    }
+
+    #[test]
+    fn validates_payload_enum_match_patterns() {
+        let parsed = parse(
+            FileId(0),
+            "enum NetworkState { Disconnected, Connecting(String) }
+fn main(NetworkState state) { match state { NetworkState.Connecting(address) => 1, _ => 0 } }",
+        );
+        let checked = check(&parsed.program);
+        assert!(
+            !checked.diagnostics.iter().any(|d| d.code == "CT6007"),
+            "{:?}",
+            checked.diagnostics
         );
     }
 
