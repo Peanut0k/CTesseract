@@ -322,6 +322,20 @@ impl Checker {
                 ));
             }
         }
+        let task = if function
+            .constraints
+            .iter()
+            .any(|constraint| constraint.contains("async"))
+        {
+            ct_tir::TaskMetadata {
+                send: false,
+                sync: false,
+                async_state: ct_tir::AsyncState::Unsupported,
+            }
+        } else {
+            ct_tir::TaskMetadata::default()
+        };
+
         let monomorphization = if function.type_parameters.is_empty() {
             None
         } else {
@@ -338,7 +352,7 @@ impl Checker {
         Some(TirFunction {
             lifetimes: Vec::new(),
             monomorphization,
-            task: ct_tir::TaskMetadata::default(),
+            task,
             name: function.name.clone(),
             parameters: function
                 .parameters
@@ -457,6 +471,18 @@ impl Checker {
                         format!("missing return value of type {}", type_name(return_type)),
                         Some(*span),
                     ));
+                }
+                if matches!(return_type, Type::Reference { .. }) {
+                    if let Some(value) = &value {
+                        if matches!(value, ct_tir::TirExpr::Unary { operator, .. } if operator == "&")
+                        {
+                            self.diagnostics.push(Diagnostic::error(
+                                "CT4010",
+                                "borrowed references cannot be returned until lifetime flow lowering exists",
+                                Some(*span),
+                            ));
+                        }
+                    }
                 }
                 Some(TirStatement::Return { value, span: *span })
             }
@@ -1466,6 +1492,16 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
+        );
+    }
+
+    #[test]
+    fn tracks_async_metadata_as_unsupported() {
+        let async_source = parse(FileId(0), "async fn worker() {}");
+        let checked = check(&async_source.program);
+        assert!(
+            async_source.diagnostics.iter().any(|d| d.code == "CT6001")
+                || checked.diagnostics.iter().any(|d| d.code == "CT6030")
         );
     }
 

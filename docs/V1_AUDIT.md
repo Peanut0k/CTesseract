@@ -19,8 +19,8 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Enums | Payload-aware declarations and bootstrap match lowering | Partial |
 | Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
 | Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
-| Ownership and borrowing | Move/borrow/field-move foundations plus lifetime/monomorphization TIR metadata | Partial; full lifetime/GC flow not complete |
-| Async/concurrency | Reserved syntax, Send/Sync diagnostics, runtime/task metadata | Bootstrap/Not complete |
+| Ownership and borrowing | Move/borrow/field-move foundations plus lifetime/monomorphization TIR metadata | Partial; escaping borrows and GC flow not complete |
+| Async/concurrency | Reserved syntax, Send/Sync diagnostics, unsupported TaskMetadata | State-machine lowering not complete |
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C; explicit backend selection policy | Implemented for Linux bootstrap; not v1 backend |
