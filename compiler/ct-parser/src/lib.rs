@@ -91,8 +91,21 @@ pub enum Statement {
         body: Block,
         span: Span,
     },
+    For {
+        initializer: Option<Box<Statement>>,
+        condition: Option<Expr>,
+        increment: Option<Box<Statement>>,
+        body: Block,
+        span: Span,
+    },
     Assign {
         name: String,
+        value: Expr,
+        span: Span,
+    },
+    CompoundAssign {
+        name: String,
+        operator: String,
         value: Expr,
         span: Span,
     },
@@ -584,6 +597,26 @@ impl Parser {
     }
     fn statement(&mut self) -> Option<Statement> {
         if let TokenKind::Identifier(name) = self.current().kind.clone() {
+            let compound_operator = match self.peek_kind(1) {
+                TokenKind::PlusEqual => Some("Add"),
+                TokenKind::MinusEqual => Some("Subtract"),
+                TokenKind::StarEqual => Some("Multiply"),
+                TokenKind::SlashEqual => Some("Divide"),
+                TokenKind::PercentEqual => Some("Remainder"),
+                _ => None,
+            };
+            if let Some(operator) = compound_operator {
+                let start = self.advance().span.start;
+                self.advance();
+                let value = self.expression(0)?;
+                let end = value.span().end;
+                return Some(Statement::CompoundAssign {
+                    name,
+                    operator: operator.into(),
+                    value,
+                    span: Span::new(self.file, start, end),
+                });
+            }
             if self.peek_kind(1) == &TokenKind::Equal {
                 let start = self.advance().span.start;
                 self.advance();
@@ -718,6 +751,47 @@ impl Parser {
                 body,
                 span,
             });
+        }
+        if self.at(&TokenKind::For) {
+            let start = self.advance().span.start;
+            if self.eat(&TokenKind::LeftParen).is_some() {
+                let initializer = if self.at(&TokenKind::Semicolon) {
+                    None
+                } else {
+                    self.statement().map(Box::new)
+                };
+                self.eat(&TokenKind::Semicolon);
+                let condition = if self.at(&TokenKind::Semicolon) {
+                    None
+                } else {
+                    self.expression(0)
+                };
+                self.expect(
+                    &TokenKind::Semicolon,
+                    "expected semicolon in for-loop header",
+                )?;
+                let increment = if self.at(&TokenKind::RightParen) {
+                    None
+                } else {
+                    self.statement().map(Box::new)
+                };
+                self.expect(
+                    &TokenKind::RightParen,
+                    "expected closing parenthesis in for-loop header",
+                )?;
+                self.skip_newlines();
+                let body = self.block()?;
+                let span = Span::new(self.file, start, body.span.end);
+                return Some(Statement::For {
+                    initializer,
+                    condition,
+                    increment,
+                    body,
+                    span,
+                });
+            }
+            self.error_here("CT2006", "collection for-loops are not implemented yet; use for (init; condition; increment)");
+            self.advance();
         }
         if self.at(&TokenKind::Loop) {
             let start = self.advance().span.start;

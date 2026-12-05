@@ -11,7 +11,7 @@ pub struct CodegenOutput {
 
 pub fn generate(program: &TirProgram) -> Result<CodegenOutput, String> {
     let mut source = String::from(
-        "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n\n",
+        "#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdarg.h>\n\nstatic char ct_string_buffer[256];\nstatic char* ct_string_from(const char* format, ...) { va_list args; va_start(args, format); vsnprintf(ct_string_buffer, sizeof(ct_string_buffer), format, args); va_end(args); return ct_string_buffer; }\n\n",
     );
     for declaration in &program.structs {
         writeln!(source, "typedef struct {{").unwrap();
@@ -176,6 +176,37 @@ fn emit_statement(
                 writeln!(source, "{pad}}}").unwrap();
             }
         }
+        TirStatement::For {
+            initializer,
+            condition,
+            increment,
+            body,
+            ..
+        } => {
+            let init = initializer
+                .as_ref()
+                .map(|statement| emit_statement_to_string(statement))
+                .transpose()?
+                .unwrap_or_default();
+            let cond = condition
+                .as_ref()
+                .map(emit_expr)
+                .transpose()?
+                .unwrap_or_else(|| "1".into());
+            let inc = increment
+                .as_ref()
+                .map(|statement| emit_statement_to_string(statement))
+                .transpose()?
+                .unwrap_or_default();
+            writeln!(source, "{pad}for ({}; {}; {}) {{", init, cond, inc).unwrap();
+            for statement in &body.statements {
+                emit_statement(source, statement, indent + 1)?;
+            }
+            if let Some(tail) = &body.tail {
+                writeln!(source, "{}{};", "  ".repeat(indent + 1), emit_expr(tail)?).unwrap();
+            }
+            writeln!(source, "{pad}}}").unwrap();
+        }
         TirStatement::While {
             condition, body, ..
         } => {
@@ -213,11 +244,75 @@ fn emit_statement(
             )
             .unwrap();
         }
+        TirStatement::CompoundAssign {
+            name,
+            operator,
+            value,
+            ..
+        } => {
+            let operator = match operator.as_str() {
+                "Add" => "+=",
+                "Subtract" => "-=",
+                "Multiply" => "*=",
+                "Divide" => "/=",
+                "Remainder" => "%=",
+                other => return Err(format!("unsupported compound assignment: {other}")),
+            };
+            writeln!(
+                source,
+                "{pad}{} {operator} {};",
+                c_name(name),
+                emit_expr(value)?
+            )
+            .unwrap();
+        }
         TirStatement::Assign { name, value, .. } => {
             writeln!(source, "{pad}{} = {};", c_name(name), emit_expr(value)?).unwrap();
         }
     }
     Ok(())
+}
+
+fn emit_statement_to_string(statement: &TirStatement) -> Result<String, String> {
+    match statement {
+        TirStatement::Let(binding) => Ok(format!(
+            "{} {} = {}",
+            c_type(&binding.ty),
+            c_name(&binding.name),
+            emit_expr(&binding.value)?
+        )),
+        TirStatement::Assign { name, value, .. } => {
+            Ok(format!("{} = {}", c_name(name), emit_expr(value)?))
+        }
+        TirStatement::AssignMember {
+            object,
+            name,
+            value,
+            ..
+        } => Ok(format!(
+            "({}).{} = {}",
+            emit_expr(object)?,
+            c_name(name),
+            emit_expr(value)?
+        )),
+        TirStatement::CompoundAssign {
+            name,
+            operator,
+            value,
+            ..
+        } => {
+            let operator = match operator.as_str() {
+                "Add" => "+=",
+                "Subtract" => "-=",
+                "Multiply" => "*=",
+                "Divide" => "/=",
+                "Remainder" => "%=",
+                other => return Err(format!("unsupported compound assignment: {other}")),
+            };
+            Ok(format!("{} {operator} {}", c_name(name), emit_expr(value)?))
+        }
+        _ => Err("for-loop header only supports let, assignment, and compound assignment".into()),
+    }
 }
 
 fn emit_expr(expression: &TirExpr) -> Result<String, String> {
@@ -279,22 +374,45 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
                 _ => return Err("only direct native calls are supported".into()),
             };
             if callee_name == "print" || callee_name == "println" {
+                let mut format = String::new();
+                let mut emitted = Vec::new();
+                for argument in arguments {
+                    format.push_str(match argument.ty() {
+                        Type::String => "%s",
+                        Type::F32 | Type::F64 => "%g",
+                        Type::Bool => "%d",
+                        Type::I8 | Type::I16 | Type::I32 => "%d",
+                        Type::I64 | Type::I128 => "%lld",
+                        Type::U8 | Type::U16 | Type::U32 => "%u",
+                        Type::U64 | Type::U128 => "%llu",
+                        _ => return Err(format!("{callee_name} cannot format this type")),
+                    });
+                    emitted.push(emit_expr(argument)?);
+                }
+                if callee_name == "println" {
+                    format.push_str("\\n");
+                }
+                if emitted.is_empty() {
+                    return Ok(format!("printf(\"{format}\")"));
+                }
+                return Ok(format!("printf(\"{format}\", {})", emitted.join(", ")));
+            }
+            if callee_name == "String" {
                 if arguments.len() != 1 {
-                    return Err(format!("{callee_name} expects exactly one argument"));
+                    return Err("String conversion expects exactly one argument".into());
                 }
                 let argument = emit_expr(&arguments[0])?;
                 let format = match arguments[0].ty() {
                     Type::String => "%s",
-                    Type::F32 | Type::F64 => "%g",
                     Type::Bool => "%d",
                     Type::I8 | Type::I16 | Type::I32 => "%d",
                     Type::I64 | Type::I128 => "%lld",
                     Type::U8 | Type::U16 | Type::U32 => "%u",
                     Type::U64 | Type::U128 => "%llu",
-                    _ => return Err(format!("{callee_name} cannot format this type")),
+                    Type::F32 | Type::F64 => "%g",
+                    _ => return Err("String conversion supports primitive values only".into()),
                 };
-                let newline = if callee_name == "println" { "\\n" } else { "" };
-                return Ok(format!("printf(\"{format}{newline}\", {argument})"));
+                return Ok(format!("ct_string_from(\"{format}\", {argument})"));
             }
             let callee = c_name(callee_name);
             let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();

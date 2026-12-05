@@ -1,0 +1,8 @@
+fn main() -> i32 {
+    let mut x = 52
+    let y = 65
+    x += y
+    println("sum = ", x)
+    println("text ", String(x))
+    return 0
+}

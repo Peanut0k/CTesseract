@@ -101,12 +101,25 @@ pub enum TirStatement {
         body: TirBlock,
         span: Span,
     },
+    For {
+        initializer: Option<Box<TirStatement>>,
+        condition: Option<TirExpr>,
+        increment: Option<Box<TirStatement>>,
+        body: TirBlock,
+        span: Span,
+    },
     Loop {
         body: TirBlock,
         span: Span,
     },
     Assign {
         name: String,
+        value: TirExpr,
+        span: Span,
+    },
+    CompoundAssign {
+        name: String,
+        operator: String,
         value: TirExpr,
         span: Span,
     },
@@ -220,8 +233,17 @@ fn verify_block(block: &TirBlock) -> bool {
         TirStatement::While {
             condition, body, ..
         } => condition.ty() == &Type::Bool && verify_block(body),
+        TirStatement::For {
+            condition, body, ..
+        } => {
+            condition
+                .as_ref()
+                .is_none_or(|expr| expr.ty() == &Type::Bool)
+                && verify_block(body)
+        }
         TirStatement::Loop { body, .. } => verify_block(body),
         TirStatement::Assign { value, .. } => value.ty() != &Type::Never,
+        TirStatement::CompoundAssign { value, .. } => value.ty() != &Type::Never,
         TirStatement::AssignMember { object, value, .. } => {
             object.ty() != &Type::Never && value.ty() != &Type::Never
         }

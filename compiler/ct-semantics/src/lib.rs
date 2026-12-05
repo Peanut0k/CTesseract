@@ -18,6 +18,7 @@ pub fn check(program: &Program) -> SemanticsOutput {
         functions: HashMap::from([
             ("print".to_owned(), Type::Void),
             ("println".to_owned(), Type::Void),
+            ("String".to_owned(), Type::String),
         ]),
         declared_traits: std::collections::HashSet::new(),
         declared_interfaces: std::collections::HashSet::new(),
@@ -469,6 +470,46 @@ impl Checker {
                     span: *span,
                 })
             }
+            Statement::For {
+                initializer,
+                condition,
+                increment,
+                body,
+                span,
+            } => {
+                let initializer = initializer
+                    .as_ref()
+                    .and_then(|statement| {
+                        self.check_statement(statement, scope, locals, return_type)
+                    })
+                    .map(Box::new);
+                let condition = condition
+                    .as_ref()
+                    .and_then(|expr| self.check_expr(expr, scope, locals));
+                if let Some(condition) = &condition {
+                    if condition.ty() != &Type::Bool {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT3010",
+                            "for condition must have type bool",
+                            Some(*span),
+                        ));
+                    }
+                }
+                let increment = increment
+                    .as_ref()
+                    .and_then(|statement| {
+                        self.check_statement(statement, scope, locals, return_type)
+                    })
+                    .map(Box::new);
+                let body = self.check_block(body, scope, locals, return_type)?;
+                Some(TirStatement::For {
+                    initializer,
+                    condition,
+                    increment,
+                    body,
+                    span: *span,
+                })
+            }
             Statement::Loop { body, span } => {
                 let body = self.check_block(body, scope, locals, return_type)?;
                 Some(TirStatement::Loop { body, span: *span })
@@ -522,6 +563,44 @@ impl Checker {
                     value,
                     span: *span,
                 })
+            }
+            Statement::CompoundAssign {
+                name,
+                operator,
+                value,
+                span,
+            } => {
+                let binding = scope.binding(name);
+                if binding.is_none() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT4001",
+                        format!("use of undeclared variable '{name}'"),
+                        Some(*span),
+                    ));
+                } else if matches!(binding.map(|binding| binding.mutable), Some(false)) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3011",
+                        format!("cannot assign to immutable variable '{name}'"),
+                        Some(*span),
+                    ));
+                }
+                let value = self.check_expr(value, scope, locals)?;
+                let ty = locals.get(name).cloned().unwrap_or(Type::Error);
+                if ty.is_numeric() && value.ty().is_numeric() {
+                    Some(TirStatement::CompoundAssign {
+                        name: name.clone(),
+                        operator: operator.clone(),
+                        value,
+                        span: *span,
+                    })
+                } else {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3012",
+                        "compound assignment requires numeric operands",
+                        Some(*span),
+                    ));
+                    None
+                }
             }
             Statement::Assign { name, value, span } => {
                 let binding = scope.binding(name);

@@ -428,3 +428,7 @@ Current state:
 - v0.4+: not implemented.
 
 The project is past planning and has a working native bootstrap compiler, but it is still substantially below the complete D1 language specification and the v1.0 target.
+
+## Basic usability status
+
+Mixed print arguments, compound assignment, C-style for loops, and primitive String conversion are implemented in the bootstrap compiler.

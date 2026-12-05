@@ -58,6 +58,11 @@ pub enum TokenKind {
     Tilde,
     Bang,
     Equal,
+    PlusEqual,
+    MinusEqual,
+    StarEqual,
+    SlashEqual,
+    PercentEqual,
     EqualEqual,
     BangEqual,
     Less,
@@ -322,6 +327,11 @@ impl Lexer<'_> {
         let start = self.offset;
         let pairs = [
             ("::", TokenKind::ColonColon),
+            ("+=", TokenKind::PlusEqual),
+            ("-=", TokenKind::MinusEqual),
+            ("*=", TokenKind::StarEqual),
+            ("/=", TokenKind::SlashEqual),
+            ("%=", TokenKind::PercentEqual),
             ("->", TokenKind::Arrow),
             ("=>", TokenKind::FatArrow),
             ("==", TokenKind::EqualEqual),

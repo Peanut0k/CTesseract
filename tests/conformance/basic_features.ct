@@ -1,0 +1,9 @@
+fn main() -> i32 {
+    let mut total = 0
+    for (let mut i = 0; i < 5; i += 1) {
+        total += i
+    }
+    println("total = ", total)
+    println("text ", String(total))
+    return 0
+}
