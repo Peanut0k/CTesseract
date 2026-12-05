@@ -8,9 +8,9 @@ This document separates **bootstrap v1 readiness** from **normative v1.0 complet
 
 - `ct` is a working bootstrap compiler.
 - GCC lowering to C is the Linux native backend.
-- LLVM is not implemented.
-- The bootstrap ABI metadata is explicitly unstable.
-- Async, complete ownership, complete generics/traits, full collections, and complete conformance remain incomplete.
+- LLVM IR text scaffolding exists; native LLVM lowering and verification are incomplete.
+- Primitive ABI layout metadata exists; aggregate layouts remain unstable and no normative ABI freeze exists.
+- Async, complete ownership, complete generics/traits, full collections, collection iteration, and complete conformance remain incomplete.
 - `ct release-check` is the bootstrap release gate; it is not normative v1.0 certification.
 
 ## Required v1.0 Workstreams

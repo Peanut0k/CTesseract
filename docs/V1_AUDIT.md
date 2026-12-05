@@ -15,17 +15,17 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Generics and traits | Syntax/models/limited validation | Not complete |
 | Structs | Bootstrap declarations/literals/member access and C layout | Partial |
 | Arrays | Literals, fixed types, indexing, bounds bootstrap | Partial |
-| Vector | Type lowering, method typing, Rust-backed operations scaffold | Partial |
+| Vector | Type lowering, method typing, Rust-backed operations scaffold, collection-for diagnostic | Partial |
 | Enums | Payload-aware declarations and bootstrap match lowering | Partial |
 | Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
 | Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
 | Ownership and borrowing | Move/borrow conflict/field-move foundations | Not complete |
-| Async/concurrency | Reserved syntax, Send/Sync capability diagnostics, runtime capability metadata | Bootstrap/Not complete |
+| Async/concurrency | Reserved syntax, Send/Sync diagnostics, runtime capability metadata | Bootstrap/Not complete |
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C | Implemented for Linux bootstrap; not v1 backend |
 | LLVM backend | LLVM IR text and CLI scaffold implemented; LLVM/Clang verification unavailable in this environment | Bootstrap partial; Fail for normative v1 |
-| ABI | Explicit bootstrap GCC/C metadata; `stable: false` | Incomplete; no stable ABI freeze |
+| ABI | Primitive layouts frozen in metadata; aggregate layouts and stable ABI remain unfinished | Partial; not normative freeze |
 | Conformance suite | Unit tests plus array, match, Optional/Result fixtures | Expanded; not complete |
 | Fuzzing and incremental compilation | Partial/incomplete | Fail |
 | CLI/tools | Bootstrap CLI, fmt/test/doc/bench; LSP/package/debug stubs | Partial |
@@ -57,7 +57,7 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 - Async state machines, scheduler, threads, atomics and channels. Diagnostics now reject reserved async and capability declarations, but no execution lowering exists.
 - Send/Sync safety verification and migration checks.
 - Macros, comptime execution engine and reflection.
-- LLVM native verification and multi-target lowering. LLVM IR text generation exists, but LLVM/Clang native verification is unavailable here.
+- LLVM native verification and multi-target lowering. LLVM IR text generation and CLI scaffolding exist; LLVM/Clang native verification remains required.
 - Normative stable ABI and release configuration.
 - Complete conformance and negative diagnostic corpus.
 - Incremental compilation, lexer/parser fuzz coverage and reproducible release verification.

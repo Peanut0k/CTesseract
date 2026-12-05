@@ -237,8 +237,38 @@ pub struct TirFunction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrimitiveLayout {
+    pub size_bits: u16,
+    pub align_bits: u16,
+}
+
+impl PrimitiveLayout {
+    pub const fn bits(size_bits: u16, align_bits: u16) -> Self {
+        Self {
+            size_bits,
+            align_bits,
+        }
+    }
+}
+
+pub fn primitive_layout(ty: &Type) -> Option<PrimitiveLayout> {
+    match ty {
+        Type::Bool => Some(PrimitiveLayout::bits(8, 8)),
+        Type::I8 | Type::U8 => Some(PrimitiveLayout::bits(8, 8)),
+        Type::I16 | Type::U16 => Some(PrimitiveLayout::bits(16, 16)),
+        Type::I32 | Type::U32 => Some(PrimitiveLayout::bits(32, 32)),
+        Type::I64 | Type::U64 => Some(PrimitiveLayout::bits(64, 64)),
+        Type::I128 | Type::U128 => Some(PrimitiveLayout::bits(128, 128)),
+        Type::F32 => Some(PrimitiveLayout::bits(32, 32)),
+        Type::F64 => Some(PrimitiveLayout::bits(64, 64)),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AbiKind {
     BootstrapGccC,
+    NormativeTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -333,6 +363,19 @@ mod tests {
             ty: Type::Bool,
             span: span(),
         }
+    }
+
+    #[test]
+    fn primitive_layout_metadata_is_fixed() {
+        assert_eq!(
+            primitive_layout(&Type::I32),
+            Some(PrimitiveLayout::bits(32, 32))
+        );
+        assert_eq!(
+            primitive_layout(&Type::F64),
+            Some(PrimitiveLayout::bits(64, 64))
+        );
+        assert_eq!(primitive_layout(&Type::String), None);
     }
 
     #[test]

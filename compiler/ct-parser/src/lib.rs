@@ -1619,6 +1619,15 @@ fn main(NetworkState state) { match state { NetworkState.Connecting(address) => 
         );
     }
     #[test]
+    fn rejects_collection_for_loops_explicitly() {
+        let result = parse(
+            FileId(0),
+            "fn main() { for value in values { println(value) } }",
+        );
+        assert!(result.diagnostics.iter().any(|d| d.code == "CT2006"));
+    }
+
+    #[test]
     fn malformed_control_flow_does_not_panic() {
         for source in [
             "fn main() { if ",
