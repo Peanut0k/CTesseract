@@ -14,7 +14,7 @@ use ct_tir::verify;
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        eprintln!("usage: ct <check|build|run|test|fmt|doc|new|init|clean> [path]");
+        eprintln!("usage: ct <check|build|run|test|fmt|doc|new|init|clean|release-check> [path]");
         return ExitCode::from(2);
     }
 
@@ -51,6 +51,7 @@ fn main() -> ExitCode {
                 .map_or_else(|| PathBuf::from("."), PathBuf::from),
         ),
         "doc" => doc_action(args.get(1).map_or_else(project_entry, PathBuf::from)),
+        "release-check" => release_check_action(),
         "clean" => clean_action(
             args.get(1)
                 .map_or_else(|| PathBuf::from("."), PathBuf::from),
@@ -190,6 +191,27 @@ fn source_action(path: &Path, mode: &str) -> ExitCode {
             }
         }
     }
+}
+
+fn release_check_action() -> ExitCode {
+    if Command::new("gcc").arg("--version").output().is_err() {
+        eprintln!("ct: release check failed: gcc is unavailable");
+        return ExitCode::from(1);
+    }
+    let conformance = test_action(PathBuf::from("tests/conformance"));
+    if conformance != ExitCode::SUCCESS {
+        eprintln!("ct: release check failed: conformance suite");
+        return ExitCode::FAILURE;
+    }
+    let smoke = source_action(&PathBuf::from("examples/hello.ct"), "run");
+    if smoke != ExitCode::SUCCESS {
+        eprintln!("ct: release check failed: native smoke run");
+        return ExitCode::FAILURE;
+    }
+    println!("ct: bootstrap v1 release gate passed");
+    println!("ct: GCC/C backend is the supported bootstrap native backend");
+    println!("ct: LLVM and stable normative ABI remain unimplemented");
+    ExitCode::SUCCESS
 }
 
 fn test_action(root: PathBuf) -> ExitCode {

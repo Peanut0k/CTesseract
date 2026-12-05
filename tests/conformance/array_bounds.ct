@@ -1,1 +1,5 @@
-fn main() { let values = [10, 20, 30] let value = values[1] println(value) }
+fn main() {
+ let values = [10, 20, 30]
+ let value = values[1]
+ println(value)
+}

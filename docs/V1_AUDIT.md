@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-05
 **Repository baseline:** live `main`
-**Overall status:** NOT READY FOR v1.0
+**Overall status:** NOT READY FOR normative v1.0; bootstrap v1 release gate implemented
 
 This audit distinguishes design completeness, bootstrap implementation, and v1.0 acceptance. It is based on live compiler and repository code, not the normative specification alone.
 
@@ -88,6 +88,15 @@ v1.0 may be marked ready only when all of the following are true:
 - Full workspace tests, clippy, conformance, native smoke tests and release checks pass reproducibly.
 - Documentation and implementation status agree.
 
+## Bootstrap v1 Release Gate
+
+The repository provides a reproducible bootstrap v1 gate through `ct release-check`. It validates GCC availability, conformance fixtures, TIR verification, and a native smoke run. This gate does not make GCC/C a normative stable ABI or implement LLVM, full async, complete ownership, or the complete v1.0 language.
+
+The audit release distinction is:
+
+- **Bootstrap v1:** Ready for the documented GCC/C bootstrap subset if `ct release-check`, workspace tests and clippy pass.
+- **Normative v1.0:** Not complete until LLVM, stable ABI, complete concurrency/ownership/collections/conformance and multi-target semantics are implemented.
+
 ## Final Verdict
 
-**C Tesseract v1.0 is not complete.** The repository has a working native bootstrap compiler and several v0.x foundations, but it lacks the backend, ABI, concurrency, ownership, full type-system, collection, conformance and toolchain completion required for a stable v1.0 release.
+**Normative C Tesseract v1.0 is not complete.** The repository has a working native bootstrap compiler and several v0.x foundations, but it lacks the backend, ABI, concurrency, ownership, full type-system, collection, conformance and toolchain completion required for a stable v1.0 release.
