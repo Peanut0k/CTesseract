@@ -198,6 +198,11 @@ fn source_action(path: &Path, mode: &str) -> ExitCode {
     };
     let mut source_cache = SourceCache::default();
     let cached = source_cache.get(path, source.clone());
+    let was_changed =
+        source_cache.lookup(path).is_some() && source_cache.is_changed(path, source.as_ref());
+    if was_changed {
+        eprintln!("ct: source fingerprint changed: {}", path.display());
+    }
     let source = cached.text.as_ref();
     let mut sources = SourceMap::new();
     let file_id = sources.add(path.to_path_buf(), source);
@@ -306,7 +311,8 @@ fn release_check_action() -> ExitCode {
         return ExitCode::FAILURE;
     }
     println!("ct: bootstrap v1 release gate passed");
-    println!("ct: GCC/C backend is the supported bootstrap native backend");
+    println!("ct: GCC/C backend is the supported default native backend");
+    println!("ct: LLVM is opt-in through llvm-ir/llvm-build and remains under verification");
     println!("ct: LLVM and stable normative ABI remain unimplemented");
     ExitCode::SUCCESS
 }

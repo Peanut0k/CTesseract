@@ -322,9 +322,22 @@ impl Checker {
                 ));
             }
         }
+        let monomorphization = if function.type_parameters.is_empty() {
+            None
+        } else {
+            Some(ct_tir::MonomorphizationKey {
+                function: function.name.clone(),
+                substitutions: function
+                    .type_parameters
+                    .iter()
+                    .map(|name| (name.clone(), Type::Generic(name.clone())))
+                    .collect(),
+            })
+        };
+
         Some(TirFunction {
             lifetimes: Vec::new(),
-            monomorphization: None,
+            monomorphization,
             task: ct_tir::TaskMetadata::default(),
             name: function.name.clone(),
             parameters: function

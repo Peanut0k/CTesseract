@@ -261,6 +261,29 @@ impl AssociatedTypeResolver {
         Ok(())
     }
 
+    pub fn resolve_or(
+        &self,
+        trait_name: &str,
+        target: &Type,
+        associated_name: &str,
+    ) -> Result<&Type, &'static str> {
+        self.resolve(trait_name, target, associated_name)
+            .ok_or("associated type has no concrete implementation")
+    }
+
+    pub fn bindings_for(&self, trait_name: &str, target: &Type) -> Vec<(&str, &Type)> {
+        let target_key = format!("{:?}", target);
+        self.bindings
+            .get(&(trait_name.to_owned(), target_key))
+            .map(|bindings| {
+                bindings
+                    .iter()
+                    .map(|(name, ty)| (name.as_str(), ty))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub fn resolve(&self, trait_name: &str, target: &Type, associated_name: &str) -> Option<&Type> {
         let target_key = format!("{:?}", target);
         self.bindings
@@ -272,6 +295,24 @@ impl AssociatedTypeResolver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enumerates_and_resolves_associated_types() {
+        let mut resolver = AssociatedTypeResolver::default();
+        resolver
+            .bind("Container", Type::I32, "Item", Type::I64)
+            .unwrap();
+        assert_eq!(
+            resolver.resolve_or("Container", &Type::I32, "Item"),
+            Ok(&Type::I64)
+        );
+        assert!(
+            resolver
+                .resolve_or("Container", &Type::I32, "Missing")
+                .is_err()
+        );
+        assert_eq!(resolver.bindings_for("Container", &Type::I32).len(), 1);
+    }
 
     #[test]
     fn resolves_and_rejects_associated_type_bindings() {
