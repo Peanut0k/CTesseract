@@ -12,14 +12,14 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 |---|---|---|
 | Source, lexer, parser, diagnostics | Implemented for a bootstrap subset | Partial |
 | Basic types and local inference | Implemented | Partial |
-| Generics and traits | Syntax/models/limited validation | Not complete |
+| Generics and traits | Syntax/models/resolution foundations plus monomorphization metadata | Partial; full dispatch/substitution incomplete |
 | Structs | Bootstrap declarations/literals/member access and C layout | Partial |
 | Arrays | Literals, fixed types, indexing, bounds bootstrap | Partial |
 | Vector | Type lowering, method typing, Rust-backed operations scaffold, collection-for diagnostic | Partial |
 | Enums | Payload-aware declarations and bootstrap match lowering | Partial |
 | Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
 | Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
-| Ownership and borrowing | Move/borrow conflict/field-move foundations | Not complete |
+| Ownership and borrowing | Move/borrow/field-move foundations plus lifetime/monomorphization TIR metadata | Partial; full lifetime/GC flow not complete |
 | Async/concurrency | Reserved syntax, Send/Sync diagnostics, runtime/task metadata | Bootstrap/Not complete |
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |

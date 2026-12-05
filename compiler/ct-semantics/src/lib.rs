@@ -323,6 +323,8 @@ impl Checker {
             }
         }
         Some(TirFunction {
+            lifetimes: Vec::new(),
+            monomorphization: None,
             task: ct_tir::TaskMetadata::default(),
             name: function.name.clone(),
             parameters: function

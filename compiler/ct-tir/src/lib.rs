@@ -114,6 +114,25 @@ impl TirExpr {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifetimeState {
+    Valid,
+    Dangling,
+    Escaping,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifetimeMetadata {
+    pub name: String,
+    pub state: LifetimeState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonomorphizationKey {
+    pub function: String,
+    pub substitutions: Vec<(String, Type)>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TirLet {
     pub name: String,
@@ -258,6 +277,8 @@ impl Default for TaskMetadata {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TirFunction {
+    pub lifetimes: Vec<LifetimeMetadata>,
+    pub monomorphization: Option<MonomorphizationKey>,
     pub task: TaskMetadata,
     pub name: String,
     pub parameters: Vec<TirParameter>,
@@ -457,6 +478,20 @@ mod tests {
     }
 
     #[test]
+    fn lifetime_and_monomorphization_metadata_are_available() {
+        let lifetime = LifetimeMetadata {
+            name: "value".into(),
+            state: LifetimeState::Valid,
+        };
+        assert_eq!(lifetime.state, LifetimeState::Valid);
+        let key = MonomorphizationKey {
+            function: "id".into(),
+            substitutions: vec![("T".into(), Type::I32)],
+        };
+        assert_eq!(key.substitutions.len(), 1);
+    }
+
+    #[test]
     fn task_metadata_defaults_to_unsupported_async() {
         let task = TaskMetadata::default();
         assert!(!task.send);
@@ -465,6 +500,7 @@ mod tests {
     }
 
     #[test]
+
     fn aggregate_layout_metadata_distinguishes_frozen_and_unfrozen() {
         assert_eq!(
             aggregate_layout(AggregateKind::Array).layout,
@@ -528,6 +564,8 @@ mod tests {
             constructors: vec![],
             destructors: vec![],
             functions: vec![TirFunction {
+                lifetimes: Vec::new(),
+                monomorphization: None,
                 task: TaskMetadata::default(),
                 name: "main".into(),
                 parameters: vec![],
@@ -550,6 +588,8 @@ mod tests {
             constructors: vec![],
             destructors: vec![],
             functions: vec![TirFunction {
+                lifetimes: Vec::new(),
+                monomorphization: None,
                 task: TaskMetadata::default(),
                 name: "main".into(),
                 parameters: vec![],

@@ -189,6 +189,8 @@ mod tests {
             constructors: vec![],
             destructors: vec![],
             functions: vec![TirFunction {
+                lifetimes: Vec::new(),
+                monomorphization: None,
                 task: ct_tir::TaskMetadata::default(),
                 name: "answer".into(),
                 parameters: vec![],
