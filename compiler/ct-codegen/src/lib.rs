@@ -421,6 +421,49 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
         TirExpr::Index { object, index, .. } => {
             Ok(format!("({})[{}]", emit_expr(object)?, emit_expr(index)?))
         }
+        TirExpr::Match {
+            scrutinee, arms, ..
+        } => {
+            let scrutinee = emit_expr(scrutinee)?;
+            let mut fallback: Option<String> = None;
+            let mut result = None;
+            for arm in arms.iter().rev() {
+                if arm.guard.is_some() {
+                    return Err("guarded match lowering is not implemented".into());
+                }
+                let body = emit_expr(&arm.body)?;
+                match &arm.pattern {
+                    ct_tir::TirMatchPattern::Wildcard => {
+                        fallback = Some(body.clone());
+                    }
+                    ct_tir::TirMatchPattern::Literal(literal) => {
+                        let pattern = match literal {
+                            ct_tir::TirLiteral::Integer(v) => v.clone(),
+                            ct_tir::TirLiteral::Float(v) => v.clone(),
+                            ct_tir::TirLiteral::String(v) => format!("\"{}\"", escape_c_string(v)),
+                            ct_tir::TirLiteral::Boolean(v) => {
+                                if *v { "true" } else { "false" }.to_string()
+                            }
+                        };
+                        result = Some(match result.take() {
+                            Some(next) => {
+                                format!("(({scrutinee}) == ({pattern}) ? {body} : {next})")
+                            }
+                            None => format!(
+                                "(({scrutinee}) == ({pattern}) ? {body} : {})",
+                                fallback.clone().unwrap_or_else(|| "0".to_string())
+                            ),
+                        });
+                    }
+                    ct_tir::TirMatchPattern::Binding(_) => {
+                        return Err("binding match lowering is not implemented".into());
+                    }
+                }
+            }
+            result
+                .or(fallback)
+                .ok_or_else(|| "match has no lowering".to_string())
+        }
         TirExpr::Member { object, name, .. } => {
             Ok(format!("({}).{}", emit_expr(object)?, c_name(name)))
         }

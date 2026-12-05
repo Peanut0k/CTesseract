@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use ct_diagnostics::Diagnostic;
 use ct_ownership::OwnershipScope;
-use ct_parser::{BinaryOperator, Expr, Program, Statement, Type as AstType, UnaryOperator};
+use ct_parser::{
+    BinaryOperator, Expr, MatchPattern, Program, Statement, Type as AstType, UnaryOperator,
+};
 use ct_tir::{TirBlock, TirExpr, TirFunction, TirParameter, TirProgram, TirStatement};
 use ct_types::Type;
 
@@ -902,6 +904,87 @@ impl Checker {
                     name: name.clone(),
                     fields: checked_fields,
                     ty: Type::Named(name.clone()),
+                    span: *span,
+                })
+            }
+            Expr::Match {
+                scrutinee,
+                arms,
+                span,
+            } => {
+                let scrutinee = self.check_expr(scrutinee, scope, locals)?;
+                let mut checked_arms = Vec::new();
+                let mut result_type = Type::Void;
+                for (index, arm) in arms.iter().enumerate() {
+                    if arm.guard.is_some() {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT6007",
+                            "guarded match arms are not implemented yet",
+                            Some(arm.span),
+                        ));
+                    }
+                    let pattern = match &arm.pattern {
+                        MatchPattern::Wildcard => ct_tir::TirMatchPattern::Wildcard,
+                        MatchPattern::Binding(name) => {
+                            self.diagnostics.push(Diagnostic::error(
+                                "CT6007",
+                                "binding match patterns require scoped lowering and are not implemented yet",
+                                Some(arm.span),
+                            ));
+                            ct_tir::TirMatchPattern::Binding(name.clone())
+                        }
+                        MatchPattern::Literal(literal) => {
+                            let checked = self.check_expr(literal, scope, locals)?;
+                            match checked {
+                                ct_tir::TirExpr::Literal { value, .. } => {
+                                    ct_tir::TirMatchPattern::Literal(value)
+                                }
+                                _ => {
+                                    self.diagnostics.push(Diagnostic::error(
+                                        "CT6007",
+                                        "match literal pattern must be a literal",
+                                        Some(arm.span),
+                                    ));
+                                    ct_tir::TirMatchPattern::Wildcard
+                                }
+                            }
+                        }
+                    };
+                    let guard = arm
+                        .guard
+                        .as_ref()
+                        .and_then(|g| self.check_expr(g, scope, locals));
+                    let body = self.check_expr(&arm.body, scope, locals)?;
+                    if index == 0 {
+                        result_type = body.ty().clone();
+                    } else if body.ty() != &result_type {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT3009",
+                            "match arms must have compatible result types",
+                            Some(arm.span),
+                        ));
+                    }
+                    checked_arms.push(ct_tir::TirMatchArm {
+                        pattern,
+                        guard,
+                        body,
+                        span: arm.span,
+                    });
+                }
+                if !arms
+                    .iter()
+                    .any(|arm| matches!(arm.pattern, MatchPattern::Wildcard))
+                {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT6007",
+                        "match expression requires a wildcard arm",
+                        Some(*span),
+                    ));
+                }
+                Some(ct_tir::TirExpr::Match {
+                    scrutinee: Box::new(scrutinee),
+                    arms: checked_arms,
+                    ty: result_type,
                     span: *span,
                 })
             }

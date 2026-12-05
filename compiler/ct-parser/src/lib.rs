@@ -153,12 +153,32 @@ pub enum Expr {
         fields: Vec<(String, Expr)>,
         span: Span,
     },
+    Match {
+        scrutinee: Box<Expr>,
+        arms: Vec<MatchArm>,
+        span: Span,
+    },
     Index {
         object: Box<Expr>,
         index: Box<Expr>,
         span: Span,
     },
 }
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchArm {
+    pub pattern: MatchPattern,
+    pub guard: Option<Expr>,
+    pub body: Expr,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MatchPattern {
+    Wildcard,
+    Binding(String),
+    Literal(Expr),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOperator {
     Negate,
@@ -201,7 +221,8 @@ impl Expr {
             | Self::Call { span, .. }
             | Self::Member { span, .. }
             | Self::StructLiteral { span, .. }
-            | Self::Index { span, .. } => *span,
+            | Self::Index { span, .. }
+            | Self::Match { span, .. } => *span,
         }
     }
 }
@@ -542,11 +563,8 @@ impl Parser {
         while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
             let variant = self.identifier("expected enum variant name")?;
             variants.push(variant);
-            if self.eat(&TokenKind::Comma).is_none() {
-                self.skip_separators();
-            } else {
-                self.skip_separators();
-            }
+            let _ = self.eat(&TokenKind::Comma);
+            self.skip_separators();
         }
         let close = self.expect(&TokenKind::RightBrace, "expected closing brace for enum")?;
         Some(EnumDeclaration {
@@ -762,18 +780,6 @@ impl Parser {
         }
         if self.at(&TokenKind::Continue) {
             return Some(Statement::Continue(self.advance().span));
-        }
-        if self.at(&TokenKind::Match) {
-            self.error_here(
-                "CT2007",
-                "match expressions are reserved; pattern lowering is not implemented yet",
-            );
-            self.advance();
-            let _ = self.expression(0);
-            if self.at(&TokenKind::LeftBrace) {
-                let _ = self.block();
-            }
-            return None;
         }
         if self.at(&TokenKind::LeftBrace) {
             return self.block().map(Statement::Block);
@@ -993,6 +999,56 @@ impl Parser {
                     Some(token.span),
                 ));
                 None
+            }
+            TokenKind::Match => {
+                let scrutinee = if let TokenKind::Identifier(name) = self.current().kind.clone() {
+                    self.advance();
+                    Expr::Name(name, self.previous_span())
+                } else {
+                    self.expression(0)?
+                };
+                self.skip_newlines();
+                self.expect(&TokenKind::LeftBrace, "expected opening brace for match")?;
+                let mut arms = Vec::new();
+                self.skip_separators();
+                while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+                    let arm_start = self.current_span().start;
+                    let pattern = if let TokenKind::Identifier(name) = self.current().kind.clone() {
+                        self.advance();
+                        if name == "_" {
+                            MatchPattern::Wildcard
+                        } else {
+                            MatchPattern::Binding(name)
+                        }
+                    } else {
+                        MatchPattern::Literal(self.expression(0)?)
+                    };
+                    let guard = if self.eat(&TokenKind::If).is_some() {
+                        Some(self.expression(0)?)
+                    } else {
+                        None
+                    };
+                    self.expect(&TokenKind::FatArrow, "expected => in match arm")?;
+                    let body = self.expression(0)?;
+                    let arm_span = Span::new(self.file, arm_start, body.span().end);
+                    arms.push(MatchArm {
+                        pattern,
+                        guard,
+                        body,
+                        span: arm_span,
+                    });
+                    self.skip_separators();
+                    if self.eat(&TokenKind::Comma).is_some() {
+                        self.skip_separators();
+                    }
+                }
+                let close =
+                    self.expect(&TokenKind::RightBrace, "expected closing brace for match")?;
+                Some(Expr::Match {
+                    scrutinee: Box::new(scrutinee),
+                    arms,
+                    span: Span::new(self.file, token.span.start, close.span.end),
+                })
             }
             TokenKind::Identifier(name) => {
                 if self.at(&TokenKind::LeftBrace) {
@@ -1316,7 +1372,7 @@ impl Numeric for i32 { }",
     }
 
     #[test]
-    fn parses_enum_and_rejects_match_lowering() {
+    fn parses_enum_and_match_lowering_foundation() {
         let enum_result = parse(FileId(0), "enum State { Idle, Running, Dead }");
         assert!(
             enum_result.diagnostics.is_empty(),
@@ -1325,13 +1381,13 @@ impl Numeric for i32 { }",
         );
         assert_eq!(enum_result.program.enums.len(), 1);
 
-        let match_result = parse(FileId(0), "fn main() { match state { Idle => 1 } }");
+        let match_result = parse(FileId(0), "fn main() { match state { 1 => 10, _ => 20 } }");
         assert!(
-            match_result
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "CT2007")
+            match_result.diagnostics.is_empty(),
+            "{:?}",
+            match_result.diagnostics
         );
+        assert_eq!(match_result.program.functions.len(), 1);
     }
 
     #[test]

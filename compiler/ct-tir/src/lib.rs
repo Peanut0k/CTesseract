@@ -58,6 +58,27 @@ pub enum TirExpr {
         ty: Type,
         span: Span,
     },
+    Match {
+        scrutinee: Box<TirExpr>,
+        arms: Vec<TirMatchArm>,
+        ty: Type,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TirMatchArm {
+    pub pattern: TirMatchPattern,
+    pub guard: Option<TirExpr>,
+    pub body: TirExpr,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TirMatchPattern {
+    Wildcard,
+    Binding(String),
+    Literal(TirLiteral),
 }
 
 impl TirExpr {
@@ -70,7 +91,8 @@ impl TirExpr {
             | TirExpr::Call { ty, .. }
             | TirExpr::Member { ty, .. }
             | TirExpr::StructLiteral { ty, .. }
-            | TirExpr::Index { ty, .. } => ty,
+            | TirExpr::Index { ty, .. }
+            | TirExpr::Match { ty, .. } => ty,
         }
     }
 }
