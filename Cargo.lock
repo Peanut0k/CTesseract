@@ -45,6 +45,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ct-debug"
+version = "0.1.0"
+
+[[package]]
 name = "ct-diagnostics"
 version = "0.1.0"
 dependencies = [
@@ -68,12 +72,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ct-lsp"
+version = "0.1.0"
+
+[[package]]
 name = "ct-ownership"
 version = "0.1.0"
 dependencies = [
  "ct-diagnostics",
  "ct-source",
 ]
+
+[[package]]
+name = "ct-package"
+version = "0.1.0"
 
 [[package]]
 name = "ct-parser"
@@ -89,7 +101,15 @@ name = "ct-runtime-core"
 version = "0.1.0"
 
 [[package]]
+name = "ct-runtime-filesystem"
+version = "0.1.0"
+
+[[package]]
 name = "ct-runtime-memory"
+version = "0.1.0"
+
+[[package]]
+name = "ct-runtime-network"
 version = "0.1.0"
 
 [[package]]
@@ -117,7 +137,15 @@ name = "ct-std-core"
 version = "0.1.0"
 
 [[package]]
+name = "ct-std-filesystem"
+version = "0.1.0"
+
+[[package]]
 name = "ct-std-io"
+version = "0.1.0"
+
+[[package]]
+name = "ct-std-networking"
 version = "0.1.0"
 
 [[package]]

@@ -261,6 +261,27 @@ impl Parser {
                     self.error_here("CT6002", "expected fn after async");
                     self.synchronize_top_level();
                 }
+            } else if self.at(&TokenKind::Comptime) {
+                self.error_here(
+                    "CT6004",
+                    "comptime execution is reserved; compile-time engine is not implemented yet",
+                );
+                self.advance();
+                self.synchronize_top_level();
+            } else if self.at(&TokenKind::Macro) {
+                self.error_here(
+                    "CT6005",
+                    "macro definitions are reserved; macro expansion is not implemented yet",
+                );
+                self.advance();
+                self.synchronize_top_level();
+            } else if self.at(&TokenKind::Reflect) {
+                self.error_here(
+                    "CT6006",
+                    "reflection constructs are reserved; reflection is not implemented yet",
+                );
+                self.advance();
+                self.synchronize_top_level();
             } else if self.at(&TokenKind::Fn) {
                 if let Some(item) = self.function() {
                     functions.push(item);
@@ -1221,6 +1242,23 @@ impl Numeric for i32 { }",
         assert_eq!(result.program.structs.len(), 1);
         assert_eq!(result.program.structs[0].name, "Vector2");
         assert_eq!(result.program.structs[0].fields.len(), 2);
+    }
+
+    #[test]
+    fn rejects_unimplemented_comptime_macro_and_reflection() {
+        for (source, code) in [
+            ("comptime fn calculate() {}", "CT6004"),
+            ("macro repeat() {}", "CT6005"),
+            ("reflect Player", "CT6006"),
+        ] {
+            let result = parse(FileId(0), source);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == code)
+            );
+        }
     }
 
     #[test]

@@ -165,6 +165,34 @@ impl StructuralType {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComptimeCapability {
+    pub name: String,
+    pub authorized: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CompileTimeEnvironment {
+    pub filesystem: bool,
+    pub network: bool,
+    pub process: bool,
+    pub environment: bool,
+}
+
+impl CompileTimeEnvironment {
+    pub fn isolated() -> Self {
+        Self::default()
+    }
+    pub fn can_external_operation(&self, name: &str) -> bool {
+        match name {
+            "fs" | "filesystem" => self.filesystem,
+            "network" | "net" => self.network,
+            "process" | "env" => self.process || self.environment,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConversionPriority {
     Unsafe = 0,

@@ -108,3 +108,7 @@ The bootstrap compiler now supports mixed `print`/`println` arguments, compound 
 ## v0.5 concurrency foundations
 
 v0.5 has reserved syntax and runtime capability foundations for async/await, threads/tasks, Send/Sync, atomics, mutexes, channels, and synchronization. State-machine lowering, scheduler execution, and unsafe-free concurrent native lowering remain unimplemented.
+
+## v0.6-v0.8 foundations
+
+v0.6 reserves compile-time, macro, and reflection constructs with explicit unsupported diagnostics and capability-controlled compile-time environment models. v0.7 adds filesystem/network capability scaffolds. v0.8 adds LSP, package, and debugger capability stubs. Full implementations remain future milestones.

@@ -436,3 +436,7 @@ Mixed print arguments, compound assignment, C-style for loops, and primitive Str
 ## v0.5 status
 
 Async/await are reserved and diagnosed until state-machine lowering exists. Task state and Send/Sync capability structures are scaffolded. Threads, atomics, channels, mutexes, and synchronization primitives are not native-runtime complete.
+
+## v0.6-v0.8 status
+
+v0.6 foundation: explicit diagnostics and capability models. v0.7 foundation: filesystem/network capability crates. v0.8 foundation: LSP/package/debugger status scaffolds. Full macros, reflection, networking, package registry, LSP transport, and debugger adapters remain unimplemented.

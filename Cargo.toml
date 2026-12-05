@@ -22,6 +22,17 @@ members = [
     "tools/ct-test",
     "tools/ct-doc",
     "tools/ct-bench",
+    "runtime/filesystem",
+    "runtime/network",
+    "std/filesystem",
+    "std/networking",
+    "tools/ct-lsp",
+    "tools/ct-package",
+    "tools/ct-debug",
+    "runtime/filesystem",
+    "runtime/network",
+    "std/filesystem",
+    "std/networking",
 ]
 
 [workspace.package]
