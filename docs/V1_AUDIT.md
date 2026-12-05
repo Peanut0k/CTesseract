@@ -15,18 +15,18 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Generics and traits | Syntax/models/limited validation | Not complete |
 | Structs | Bootstrap declarations/literals/member access and C layout | Partial |
 | Arrays | Literals, fixed types, indexing, bounds bootstrap | Partial |
-| Vector | Type lowering plus Rust-backed std scaffold | Partial |
+| Vector | Type lowering, method typing, Rust-backed operations scaffold | Partial |
 | Enums | Payload-aware declarations and bootstrap match lowering | Partial |
 | Match | Literal/wildcard/binding/guarded bootstrap lowering | Partial |
 | Optional/Result | Type recognition and postfix `?` type checking | Partial; native propagation incomplete |
 | Ownership and borrowing | Move/borrow conflict/field-move foundations | Not complete |
-| Async/concurrency | Reserved diagnostics and runtime capability scaffolds | Not complete |
+| Async/concurrency | Reserved syntax, Send/Sync capability diagnostics, runtime capability metadata | Bootstrap/Not complete |
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C | Implemented for Linux bootstrap; not v1 backend |
-| LLVM backend | Not implemented | Fail |
-| ABI | Not normative/final; GCC/C bootstrap representation | Fail |
-| Conformance suite | Sparse fixtures and unit tests | Not complete |
+| LLVM backend | GCC/C backend status is explicit; LLVM is not implemented | Fail |
+| ABI | Explicit bootstrap GCC/C metadata; `stable: false` | Incomplete; no stable ABI freeze |
+| Conformance suite | Unit tests plus array, match, Optional/Result fixtures | Expanded; not complete |
 | Fuzzing and incremental compilation | Partial/incomplete | Fail |
 | CLI/tools | Bootstrap CLI, fmt/test/doc/bench; LSP/package/debug stubs | Partial |
 
@@ -49,12 +49,12 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 - Full enum payload binding extraction and final enum ABI representation.
 - Complete exhaustive match checking and pattern scope semantics.
 - Native Optional/Result propagation lowering.
-- Dynamic collection operations and full collection-family behavior.
+- Dynamic collection operations and full collection-family behavior. Bootstrap `push/len/get` typing and Rust-backed std operations exist, but native collection lowering is incomplete.
 - Collection for-each lowering.
 - Complete generics, monomorphization and overload resolution.
 - Full trait dispatch, associated-type identity, GAT and structural adaptation.
 - Complete lifetimes, borrowing, Shared/Weak runtime semantics and GC roots.
-- Async state machines, scheduler, threads, atomics and channels.
+- Async state machines, scheduler, threads, atomics and channels. Diagnostics now reject reserved async and capability declarations, but no execution lowering exists.
 - Send/Sync safety verification and migration checks.
 - Macros, comptime execution engine and reflection.
 - LLVM backend and multi-target lowering.

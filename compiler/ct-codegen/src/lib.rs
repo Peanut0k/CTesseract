@@ -4,6 +4,18 @@ use std::process::Command;
 use ct_tir::{TirExpr, TirLiteral, TirProgram, TirStatement};
 use ct_types::Type;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendKind {
+    GccC,
+}
+
+pub const fn backend_status() -> (&'static str, BackendKind) {
+    (
+        "bootstrap GCC/C lowering; LLVM is not implemented",
+        BackendKind::GccC,
+    )
+}
+
 #[derive(Debug, Clone)]
 pub struct CodegenOutput {
     pub source: String,

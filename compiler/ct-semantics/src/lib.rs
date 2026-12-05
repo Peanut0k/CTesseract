@@ -75,6 +75,30 @@ pub fn check(program: &Program) -> SemanticsOutput {
     }
 
     let mut enum_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for function in &program.functions {
+        let is_async = function
+            .constraints
+            .iter()
+            .any(|constraint| constraint.contains("async"));
+        if is_async {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT6030",
+                "async state-machine lowering is not implemented",
+                Some(function.span),
+            ));
+        }
+        for parameter in &function.parameters {
+            let ty = ast_type(&parameter.ty);
+            if matches!(ty, Type::Sendable | Type::Syncable) {
+                checker.diagnostics.push(Diagnostic::error(
+                    "CT6031",
+                    "Send/Sync capability checks require type-identity lowering",
+                    Some(parameter.span),
+                ));
+            }
+        }
+    }
+
     for declaration in &program.enums {
         if !enum_names.insert(declaration.name.clone()) {
             checker.diagnostics.push(Diagnostic::error(
@@ -857,6 +881,66 @@ impl Checker {
                         checked_arguments.push(argument);
                     }
                 }
+                if let TirExpr::Member { object, name, .. } = &callee {
+                    if matches!(object.ty(), Type::Vector(_)) {
+                        match name.as_str() {
+                            "push" => {
+                                if checked_arguments.len() != 1 {
+                                    self.diagnostics.push(Diagnostic::error(
+                                        "CT6020",
+                                        "Vector.push expects exactly one argument",
+                                        Some(*span),
+                                    ));
+                                }
+                                return Some(TirExpr::Call {
+                                    callee: Box::new(callee),
+                                    arguments: checked_arguments,
+                                    ty: Type::Void,
+                                    span: *span,
+                                });
+                            }
+                            "len" => {
+                                if !checked_arguments.is_empty() {
+                                    self.diagnostics.push(Diagnostic::error(
+                                        "CT6021",
+                                        "Vector.len expects no arguments",
+                                        Some(*span),
+                                    ));
+                                }
+                                return Some(TirExpr::Call {
+                                    callee: Box::new(callee),
+                                    arguments: checked_arguments,
+                                    ty: Type::I32,
+                                    span: *span,
+                                });
+                            }
+                            "get" => {
+                                if checked_arguments.len() != 1 {
+                                    self.diagnostics.push(Diagnostic::error(
+                                        "CT6022",
+                                        "Vector.get expects exactly one index argument",
+                                        Some(*span),
+                                    ));
+                                }
+                                let inner = match object.ty() {
+                                    Type::Vector(inner) => (**inner).clone(),
+                                    _ => Type::Error,
+                                };
+                                return Some(TirExpr::Call {
+                                    callee: Box::new(callee),
+                                    arguments: checked_arguments,
+                                    ty: Type::Optional(Box::new(inner)),
+                                    span: *span,
+                                });
+                            }
+                            _ => self.diagnostics.push(Diagnostic::error(
+                                "CT6023",
+                                format!("unknown Vector method '{}'", name),
+                                Some(*span),
+                            )),
+                        }
+                    }
+                }
                 if let TirExpr::Name { name, .. } = &callee {
                     if let Some(function_type) = self.functions.get(name).cloned() {
                         return Some(TirExpr::Call {
@@ -1149,7 +1233,12 @@ fn ast_type(ty: &AstType) -> Type {
     match ty {
         AstType::Named { path, arguments } => {
             if arguments.is_empty() {
-                Type::from_name(path.last().map_or("", String::as_str))
+                let name = path.last().map_or("", String::as_str);
+                match name {
+                    "Sendable" => Type::Sendable,
+                    "Syncable" => Type::Syncable,
+                    _ => Type::from_name(name),
+                }
             } else {
                 let name = path.last().map_or("", String::as_str);
                 if name == "Optional" && !arguments.is_empty() {
@@ -1334,6 +1423,20 @@ impl Numeric for i32 { }",
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
         );
+    }
+
+    #[test]
+    fn rejects_send_sync_and_async_without_lowering() {
+        let async_source = parse(FileId(0), "async fn worker() {}");
+        let checked = check(&async_source.program);
+        assert!(
+            async_source.diagnostics.iter().any(|d| d.code == "CT6001")
+                || checked.diagnostics.iter().any(|d| d.code == "CT6030")
+        );
+
+        let send_source = parse(FileId(0), "fn worker(Sendable value) {}");
+        let checked = check(&send_source.program);
+        assert!(checked.diagnostics.iter().any(|d| d.code == "CT6031"));
     }
 
     #[test]

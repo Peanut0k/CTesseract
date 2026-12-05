@@ -236,8 +236,29 @@ pub struct TirFunction {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbiKind {
+    BootstrapGccC,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AbiMetadata {
+    pub kind: AbiKind,
+    pub stable: bool,
+}
+
+impl Default for AbiMetadata {
+    fn default() -> Self {
+        Self {
+            kind: AbiKind::BootstrapGccC,
+            stable: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TirProgram {
+    pub abi: AbiMetadata,
     pub structs: Vec<TirStruct>,
     pub constructors: Vec<TirConstructor>,
     pub destructors: Vec<TirDestructor>,
@@ -333,6 +354,10 @@ mod tests {
             span: span(),
         };
         let program = TirProgram {
+            abi: AbiMetadata {
+                kind: AbiKind::BootstrapGccC,
+                stable: false,
+            },
             structs: vec![],
             constructors: vec![],
             destructors: vec![],
@@ -350,6 +375,10 @@ mod tests {
     #[test]
     fn rejects_never_expression_in_expression_statement() {
         let program = TirProgram {
+            abi: AbiMetadata {
+                kind: AbiKind::BootstrapGccC,
+                stable: false,
+            },
             structs: vec![],
             constructors: vec![],
             destructors: vec![],

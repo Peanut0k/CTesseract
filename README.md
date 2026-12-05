@@ -91,7 +91,7 @@ D7 validation establishes the first native bootstrap release baseline:
 - Negative diagnostic sources live under `tests/diagnostics/`.
 - Native Linux x86-64 execution requires GCC in the current environment.
 
-The v0.1 release implements the documented bootstrap subset. Full D1 classes, complete ownership, generics, async/concurrency, macros, GC, LLVM, JVM, .NET, GPU, and the complete standard library remain future milestones.
+The v0.1 release implements the documented bootstrap subset. Full D1 classes, complete ownership, generics, async/concurrency, macros, GC, LLVM, JVM, .NET, GPU, stable ABI, and the complete standard library remain future milestones. See `docs/V1_AUDIT.md` for the live status matrix.
 
 ## v0.2 compiler hardening
 

@@ -1,0 +1,1 @@
+enum State { Idle, Running(i32) } fn main(State state) { match state { State.Running(value) => println(value), _ => println("idle") } }

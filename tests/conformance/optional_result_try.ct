@@ -1,0 +1,1 @@
+fn maybe() -> Optional<i32> { 1 } fn main() { let value = maybe()? println(value) }
