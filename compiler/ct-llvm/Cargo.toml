@@ -1,0 +1,14 @@
+[package]
+name = "ct-llvm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ct-tir = { path = "../ct-tir" }
+ct-types = { path = "../ct-types" }
+ct-source = { path = "../ct-source" }
+
+[lints]
+workspace = true

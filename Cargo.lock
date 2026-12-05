@@ -11,6 +11,7 @@ dependencies = [
  "ct-diagnostics",
  "ct-doc",
  "ct-fmt",
+ "ct-llvm",
  "ct-parser",
  "ct-semantics",
  "ct-source",
@@ -69,6 +70,15 @@ version = "0.1.0"
 dependencies = [
  "ct-diagnostics",
  "ct-source",
+]
+
+[[package]]
+name = "ct-llvm"
+version = "0.1.0"
+dependencies = [
+ "ct-source",
+ "ct-tir",
+ "ct-types",
 ]
 
 [[package]]

@@ -24,7 +24,7 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 | Compile-time/macro/reflection | Reserved diagnostics/stubs | Not complete |
 | Standard library | Bootstrap prototypes and capability scaffolds | Not complete |
 | Native backend | GCC lowering to C | Implemented for Linux bootstrap; not v1 backend |
-| LLVM backend | GCC/C backend status is explicit; LLVM is not implemented | Fail |
+| LLVM backend | LLVM IR text and CLI scaffold implemented; LLVM/Clang verification unavailable in this environment | Bootstrap partial; Fail for normative v1 |
 | ABI | Explicit bootstrap GCC/C metadata; `stable: false` | Incomplete; no stable ABI freeze |
 | Conformance suite | Unit tests plus array, match, Optional/Result fixtures | Expanded; not complete |
 | Fuzzing and incremental compilation | Partial/incomplete | Fail |
@@ -57,7 +57,7 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 - Async state machines, scheduler, threads, atomics and channels. Diagnostics now reject reserved async and capability declarations, but no execution lowering exists.
 - Send/Sync safety verification and migration checks.
 - Macros, comptime execution engine and reflection.
-- LLVM backend and multi-target lowering.
+- LLVM native verification and multi-target lowering. LLVM IR text generation exists, but LLVM/Clang native verification is unavailable here.
 - Normative stable ABI and release configuration.
 - Complete conformance and negative diagnostic corpus.
 - Incremental compilation, lexer/parser fuzz coverage and reproducible release verification.
@@ -67,7 +67,7 @@ This audit distinguishes design completeness, bootstrap implementation, and v1.0
 The live native backend lowers TIR to C and invokes GCC for Linux executables. This is suitable for the bootstrap target, but it is not a v1.0 backend:
 
 1. GCC/C lowering is implementation-specific.
-2. No LLVM IR pipeline or target abstraction is implemented.
+2. A bootstrap LLVM IR text pipeline exists, but native LLVM/Clang verification and complete lowering are not implemented.
 3. Fixed enum/Optional/Result layouts are not normative stable ABI layouts.
 4. Unsafe-free semantics and checked indexing are not preserved across a complete target matrix.
 5. Exception, GC and async state lowering do not exist as ABI representations.

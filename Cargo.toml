@@ -10,6 +10,7 @@ members = [
     "compiler/ct-tir",
     "compiler/ct-semantics",
     "compiler/ct-codegen",
+    "compiler/ct-llvm",
     "compiler/ct-cli",
     "runtime/core",
     "runtime/memory",

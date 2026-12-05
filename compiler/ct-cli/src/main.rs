@@ -14,7 +14,9 @@ use ct_tir::verify;
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        eprintln!("usage: ct <check|build|run|test|fmt|doc|new|init|clean|release-check> [path]");
+        eprintln!(
+            "usage: ct <check|build|run|llvm-build|llvm-ir|test|fmt|doc|new|init|clean|release-check> [path]"
+        );
         return ExitCode::from(2);
     }
 
@@ -32,6 +34,18 @@ fn main() -> ExitCode {
                 .cloned()
                 .map_or_else(project_entry, PathBuf::from),
             "build",
+        ),
+        "llvm-ir" => llvm_ir_action(
+            &args
+                .get(1)
+                .cloned()
+                .map_or_else(project_entry, PathBuf::from),
+        ),
+        "llvm-build" => llvm_build_action(
+            &args
+                .get(1)
+                .cloned()
+                .map_or_else(project_entry, PathBuf::from),
         ),
         "run" => source_action(
             &args
@@ -86,6 +100,89 @@ fn init_project(name: &str) -> ExitCode {
         }
         Err(error) => {
             eprintln!("ct: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn llvm_ir_action(path: &Path) -> ExitCode {
+    let source = match fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("ct: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut sources = SourceMap::new();
+    let file_id = sources.add(path.to_path_buf(), source.clone());
+    let parsed = parse(file_id, &source);
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error)
+    {
+        for diagnostic in parsed.diagnostics {
+            eprintln!("{}", diagnostic.render(&sources));
+        }
+        return ExitCode::FAILURE;
+    }
+    let checked = check(&parsed.program);
+    if checked
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error)
+    {
+        for diagnostic in checked.diagnostics {
+            eprintln!("{}", diagnostic.render(&sources));
+        }
+        return ExitCode::FAILURE;
+    }
+    match ct_llvm::generate(&checked.tir) {
+        Ok(output) => {
+            print!("{}", output.ir);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("ct: LLVM lowering: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn llvm_build_action(path: &Path) -> ExitCode {
+    let source = match fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("ct: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut sources = SourceMap::new();
+    let file_id = sources.add(path.to_path_buf(), source.clone());
+    let parsed = parse(file_id, &source);
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error)
+    {
+        return ExitCode::FAILURE;
+    }
+    let checked = check(&parsed.program);
+    if checked
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == Severity::Error)
+    {
+        return ExitCode::FAILURE;
+    }
+    let output = path.with_extension("");
+    match ct_llvm::compile_native(&checked.tir, &output) {
+        Ok(()) => {
+            println!("built {}", output.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("ct: LLVM build: {error}");
             ExitCode::FAILURE
         }
     }
