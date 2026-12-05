@@ -520,6 +520,34 @@ impl Checker {
                     span: *span,
                 })
             }
+            Statement::ForEach {
+                variable,
+                iterable,
+                body,
+                span,
+            } => {
+                let iterable = self.check_expr(iterable, scope, locals)?;
+                let element_type = match iterable.ty() {
+                    Type::Array(inner, _) | Type::Vector(inner) => (**inner).clone(),
+                    _ => {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT6024",
+                            "for-in iterable must be Array or Vector",
+                            Some(*span),
+                        ));
+                        Type::Error
+                    }
+                };
+                let mut nested_locals = locals.clone();
+                nested_locals.insert(variable.clone(), element_type);
+                let body = self.check_block(body, scope, &nested_locals, return_type)?;
+                Some(TirStatement::ForEach {
+                    variable: variable.clone(),
+                    iterable,
+                    body,
+                    span: *span,
+                })
+            }
             Statement::For {
                 initializer,
                 condition,

@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
-use ct_tir::{TirExpr, TirLiteral, TirProgram, TirStatement};
+use ct_tir::{TirBlock, TirExpr, TirLiteral, TirProgram, TirStatement};
 use ct_types::Type;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -88,16 +88,31 @@ fn emit_statement(ir: &mut String, statement: &TirStatement) -> Result<(), Strin
         TirStatement::Let(binding) => {
             let ty = llvm_type(&binding.ty)?;
             let value = emit_expr(&binding.value)?;
-            let symbol = c_symbol(&binding.name);
-            writeln!(ir, "  %{symbol} = alloca {ty}").unwrap();
-            writeln!(ir, "  store {ty} {value}, ptr %{symbol}").unwrap();
+            writeln!(
+                ir,
+                "  %{name} = alloca {ty}",
+                name = c_symbol(&binding.name)
+            )
+            .unwrap();
+            writeln!(
+                ir,
+                "  store {ty} {value}, ptr %{name}",
+                name = c_symbol(&binding.name)
+            )
+            .unwrap();
         }
         TirStatement::Const {
             name, ty, value, ..
         } => {
             let ty = llvm_type(ty)?;
             let value = emit_expr(value)?;
-            writeln!(ir, "  ; const {} = {} {}", c_symbol(name), ty, value).unwrap();
+            writeln!(ir, "  %{name} = alloca {ty}", name = c_symbol(name)).unwrap();
+            writeln!(
+                ir,
+                "  store {ty} {value}, ptr %{name}",
+                name = c_symbol(name)
+            )
+            .unwrap();
         }
         TirStatement::Return { value, .. } => {
             if let Some(value) = value {
@@ -112,20 +127,76 @@ fn emit_statement(ir: &mut String, statement: &TirStatement) -> Result<(), Strin
             let value = emit_expr(value)?;
             writeln!(ir, "  {value}").unwrap();
         }
-        TirStatement::If { .. }
-        | TirStatement::While { .. }
-        | TirStatement::For { .. }
-        | TirStatement::Loop { .. } => {
-            return Err("LLVM control-flow lowering is not implemented for this block".into());
+        TirStatement::If {
+            condition,
+            then_block,
+            else_block,
+            ..
+        } => {
+            let condition = emit_expr(condition)?;
+            writeln!(ir, "  br i1 {condition}, label %ct_then, label %ct_else").unwrap();
+            writeln!(ir, "ct_then:").unwrap();
+            emit_block(ir, then_block)?;
+            writeln!(ir, "  br label %ct_after").unwrap();
+            writeln!(ir, "ct_else:").unwrap();
+            if let Some(else_block) = else_block {
+                emit_block(ir, else_block)?;
+            }
+            writeln!(ir, "  br label %ct_after").unwrap();
+            writeln!(ir, "ct_after:").unwrap();
         }
-        TirStatement::Assign { .. }
-        | TirStatement::CompoundAssign { .. }
+        TirStatement::While {
+            condition, body, ..
+        } => {
+            writeln!(ir, "  br label %ct_loop").unwrap();
+            writeln!(ir, "ct_loop:").unwrap();
+            let condition = emit_expr(condition)?;
+            writeln!(
+                ir,
+                "  br i1 {condition}, label %ct_loop_body, label %ct_loop_exit"
+            )
+            .unwrap();
+            writeln!(ir, "ct_loop_body:").unwrap();
+            emit_block(ir, body)?;
+            writeln!(ir, "  br label %ct_loop").unwrap();
+            writeln!(ir, "ct_loop_exit:").unwrap();
+        }
+        TirStatement::ForEach { .. } => {
+            return Err("LLVM collection for-in lowering is not implemented".into());
+        }
+        TirStatement::For { .. } => {
+            return Err("LLVM C-style for lowering is not implemented".into());
+        }
+        TirStatement::Loop { .. } => {
+            return Err("LLVM infinite loop lowering is not implemented".into());
+        }
+        TirStatement::Assign { name, value, .. } => {
+            let ty = llvm_type(value.ty())?;
+            let value = emit_expr(value)?;
+            writeln!(
+                ir,
+                "  store {ty} {value}, ptr %{name}",
+                name = c_symbol(name)
+            )
+            .unwrap();
+        }
+        TirStatement::CompoundAssign { .. }
         | TirStatement::AssignMember { .. }
         | TirStatement::Block(_)
         | TirStatement::Break(_)
         | TirStatement::Continue(_) => {
             return Err("unsupported TIR statement in LLVM bootstrap lowering".into());
         }
+    }
+    Ok(())
+}
+
+fn emit_block(ir: &mut String, block: &TirBlock) -> Result<(), String> {
+    for statement in &block.statements {
+        emit_statement(ir, statement)?;
+    }
+    if let Some(tail) = &block.tail {
+        let _ = emit_expr(tail)?;
     }
     Ok(())
 }
@@ -229,6 +300,29 @@ mod tests {
     use ct_source::Span;
     use ct_tir::{TirBlock, TirFunction, TirProgram};
     use ct_types::Type;
+
+    #[test]
+    fn emits_control_flow_labels() {
+        let mut ir = String::new();
+        let statement = TirStatement::If {
+            condition: TirExpr::Literal {
+                value: TirLiteral::Boolean(true),
+                ty: Type::Bool,
+                span: Span::empty(ct_source::FileId(0), 0),
+            },
+            then_block: TirBlock {
+                statements: vec![],
+                tail: None,
+                ty: Type::Void,
+                span: Span::empty(ct_source::FileId(0), 0),
+            },
+            else_block: None,
+            span: Span::empty(ct_source::FileId(0), 0),
+        };
+        emit_statement(&mut ir, &statement).unwrap();
+        assert!(ir.contains("ct_then"));
+        assert!(ir.contains("ct_else"));
+    }
 
     #[test]
     fn emits_llvm_integer_function() {

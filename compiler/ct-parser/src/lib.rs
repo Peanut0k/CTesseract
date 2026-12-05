@@ -92,6 +92,12 @@ pub enum Statement {
         body: Block,
         span: Span,
     },
+    ForEach {
+        variable: String,
+        iterable: Expr,
+        body: Block,
+        span: Span,
+    },
     For {
         initializer: Option<Box<Statement>>,
         condition: Option<Expr>,
@@ -915,8 +921,23 @@ impl Parser {
                     span,
                 });
             }
-            self.error_here("CT2006", "collection for-loops are not implemented yet; use for (init; condition; increment)");
-            self.advance();
+            let variable = self.identifier("expected collection loop variable")?;
+            self.expect(&TokenKind::In, "expected 'in' in collection for-loop")?;
+            let iterable = if let TokenKind::Identifier(name) = self.current().kind.clone() {
+                self.advance();
+                Expr::Name(name, self.previous_span())
+            } else {
+                self.expression(0)?
+            };
+            self.skip_newlines();
+            let body = self.block()?;
+            let end = body.span.end;
+            return Some(Statement::ForEach {
+                variable,
+                iterable,
+                body,
+                span: Span::new(self.file, start, end),
+            });
         }
         if self.at(&TokenKind::Loop) {
             let start = self.advance().span.start;
@@ -1619,12 +1640,21 @@ fn main(NetworkState state) { match state { NetworkState.Connecting(address) => 
         );
     }
     #[test]
-    fn rejects_collection_for_loops_explicitly() {
+    fn parses_collection_for_loops() {
         let result = parse(
             FileId(0),
             "fn main() { for value in values { println(value) } }",
         );
-        assert!(result.diagnostics.iter().any(|d| d.code == "CT2006"));
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert!(
+            result.program.functions[0]
+                .body
+                .statements
+                .iter()
+                .any(|statement| {
+                    matches!(statement, Statement::ForEach { variable, .. } if variable == "value")
+                })
+        );
     }
 
     #[test]

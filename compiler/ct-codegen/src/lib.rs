@@ -198,6 +198,35 @@ fn emit_statement(
                 writeln!(source, "{pad}}}").unwrap();
             }
         }
+        TirStatement::ForEach {
+            variable,
+            iterable,
+            body,
+            ..
+        } => {
+            let iterable = emit_expr(iterable)?;
+            let length_expr = "0";
+            let variable = c_name(variable);
+            writeln!(
+                source,
+                "{pad}{{
+{pad}  size_t ct_index = 0;
+{pad}  while (ct_index < {length_expr}) {{
+{pad}    int32_t {variable} = ({iterable})[ct_index];
+",
+            )
+            .unwrap();
+            for statement in &body.statements {
+                emit_statement(source, statement, indent + 3)?;
+            }
+            writeln!(
+                source,
+                "{pad}    ct_index++;
+{pad}  }}
+{pad}}}"
+            )
+            .unwrap();
+        }
         TirStatement::For {
             initializer,
             condition,

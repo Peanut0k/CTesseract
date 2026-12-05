@@ -147,6 +147,12 @@ pub enum TirStatement {
         body: TirBlock,
         span: Span,
     },
+    ForEach {
+        variable: String,
+        iterable: TirExpr,
+        body: TirBlock,
+        span: Span,
+    },
     For {
         initializer: Option<Box<TirStatement>>,
         condition: Option<TirExpr>,
@@ -251,6 +257,11 @@ impl PrimitiveLayout {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AggregateLayout {
+    Unfrozen,
+}
+
 pub fn primitive_layout(ty: &Type) -> Option<PrimitiveLayout> {
     match ty {
         Type::Bool => Some(PrimitiveLayout::bits(8, 8)),
@@ -337,6 +348,9 @@ fn verify_block(block: &TirBlock) -> bool {
                 .as_ref()
                 .is_none_or(|expr| expr.ty() == &Type::Bool)
                 && verify_block(body)
+        }
+        TirStatement::ForEach { iterable, body, .. } => {
+            matches!(iterable.ty(), Type::Array(_, _) | Type::Vector(_)) && verify_block(body)
         }
         TirStatement::Loop { body, .. } => verify_block(body),
         TirStatement::Assign { value, .. } => value.ty() != &Type::Never,
