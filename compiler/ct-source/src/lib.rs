@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -114,6 +115,18 @@ impl SourceCache {
         entry
     }
 
+    pub fn lookup(&self, path: impl AsRef<Path>) -> Option<&CachedSource> {
+        self.entries.get(path.as_ref())
+    }
+
+    pub fn is_changed(&self, path: impl AsRef<Path>, text: &str) -> bool {
+        let path = path.as_ref();
+        match self.entries.get(path) {
+            Some(entry) => entry.text.as_ref() != text,
+            None => true,
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -142,6 +155,16 @@ mod tests {
         assert_eq!(file.line_column(3), Some((1, 3)));
         assert_eq!(file.line_column(4), Some((2, 1)));
     }
+    #[test]
+    fn source_cache_lookup_and_change_detection() {
+        let mut cache = SourceCache::default();
+        let path = PathBuf::from("main.ct");
+        cache.get(path.clone(), Arc::<str>::from("fn main() {}"));
+        assert!(cache.lookup(&path).is_some());
+        assert!(cache.is_changed(&path, "fn main() { return 0 }"));
+        assert!(!cache.is_changed(&path, "fn main() {}"));
+    }
+
     #[test]
     fn source_cache_detects_changes() {
         let mut cache = SourceCache::default();

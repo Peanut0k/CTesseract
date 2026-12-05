@@ -9,6 +9,29 @@ pub enum BackendKind {
     GccC,
 }
 
+pub trait NativeBackend {
+    fn kind(&self) -> BackendKind;
+    fn status(&self) -> &'static str;
+    fn compile(&self, program: &TirProgram, output: &std::path::Path) -> Result<(), String>;
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct GccBackend;
+
+impl NativeBackend for GccBackend {
+    fn kind(&self) -> BackendKind {
+        BackendKind::GccC
+    }
+
+    fn status(&self) -> &'static str {
+        "bootstrap GCC/C lowering only"
+    }
+
+    fn compile(&self, program: &TirProgram, output: &std::path::Path) -> Result<(), String> {
+        compile_native(program, output)
+    }
+}
+
 pub const fn backend_status() -> (&'static str, BackendKind) {
     (
         "bootstrap GCC/C lowering; LLVM is not implemented",
@@ -603,6 +626,13 @@ fn escape_c_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gcc_backend_is_explicit_bootstrap() {
+        let backend = GccBackend;
+        assert_eq!(backend.kind(), BackendKind::GccC);
+        assert!(backend.status().contains("bootstrap"));
+    }
 
     #[test]
     fn escapes_c_strings() {
