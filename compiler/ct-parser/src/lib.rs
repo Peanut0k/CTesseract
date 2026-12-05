@@ -11,6 +11,7 @@ pub struct Program {
     pub interfaces: Vec<InterfaceDeclaration>,
     pub impls: Vec<ImplDeclaration>,
     pub structs: Vec<StructDeclaration>,
+    pub enums: Vec<EnumDeclaration>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
@@ -152,6 +153,11 @@ pub enum Expr {
         fields: Vec<(String, Expr)>,
         span: Span,
     },
+    Index {
+        object: Box<Expr>,
+        index: Box<Expr>,
+        span: Span,
+    },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOperator {
@@ -194,7 +200,8 @@ impl Expr {
             | Self::Binary { span, .. }
             | Self::Call { span, .. }
             | Self::Member { span, .. }
-            | Self::StructLiteral { span, .. } => *span,
+            | Self::StructLiteral { span, .. }
+            | Self::Index { span, .. } => *span,
         }
     }
 }
@@ -239,6 +246,7 @@ impl Parser {
         let mut interfaces = Vec::new();
         let mut impls = Vec::new();
         let mut structs = Vec::new();
+        let mut enums = Vec::new();
         self.skip_separators();
         while !self.at(&TokenKind::Eof) {
             if self.at(&TokenKind::Module) {
@@ -298,6 +306,10 @@ impl Parser {
                 if let Some(item) = self.impl_declaration() {
                     impls.push(item);
                 }
+            } else if self.at(&TokenKind::Enum) {
+                if let Some(item) = self.enum_declaration() {
+                    enums.push(item);
+                }
             } else if self.at(&TokenKind::Struct) {
                 if let Some(item) = self.struct_declaration() {
                     structs.push(item);
@@ -319,6 +331,7 @@ impl Parser {
             interfaces,
             impls,
             structs,
+            enums,
         }
     }
 
@@ -517,6 +530,29 @@ impl Parser {
             target,
             associated_bindings,
             span: Span::new(self.file, start, end),
+        })
+    }
+    fn enum_declaration(&mut self) -> Option<EnumDeclaration> {
+        let start = self.advance().span.start;
+        let name = self.identifier("expected an enum name")?;
+        self.skip_newlines();
+        self.expect(&TokenKind::LeftBrace, "expected opening brace for enum")?;
+        let mut variants = Vec::new();
+        self.skip_separators();
+        while !self.at(&TokenKind::RightBrace) && !self.at(&TokenKind::Eof) {
+            let variant = self.identifier("expected enum variant name")?;
+            variants.push(variant);
+            if self.eat(&TokenKind::Comma).is_none() {
+                self.skip_separators();
+            } else {
+                self.skip_separators();
+            }
+        }
+        let close = self.expect(&TokenKind::RightBrace, "expected closing brace for enum")?;
+        Some(EnumDeclaration {
+            name,
+            variants,
+            span: Span::new(self.file, start, close.span.end),
         })
     }
     fn struct_declaration(&mut self) -> Option<StructDeclaration> {
@@ -727,6 +763,18 @@ impl Parser {
         if self.at(&TokenKind::Continue) {
             return Some(Statement::Continue(self.advance().span));
         }
+        if self.at(&TokenKind::Match) {
+            self.error_here(
+                "CT2007",
+                "match expressions are reserved; pattern lowering is not implemented yet",
+            );
+            self.advance();
+            let _ = self.expression(0);
+            if self.at(&TokenKind::LeftBrace) {
+                let _ = self.block();
+            }
+            return None;
+        }
         if self.at(&TokenKind::LeftBrace) {
             return self.block().map(Statement::Block);
         }
@@ -880,6 +928,24 @@ impl Parser {
                 left = Expr::Call {
                     callee: Box::new(left),
                     arguments,
+                    span: Span::new(self.file, start, close.span.end),
+                };
+                continue;
+            }
+            if self.at(&TokenKind::LeftBracket) {
+                if 14 < min_precedence {
+                    break;
+                }
+                let start = left.span().start;
+                self.advance();
+                let index = self.expression(0)?;
+                let close = self.expect(
+                    &TokenKind::RightBracket,
+                    "expected closing bracket after index",
+                )?;
+                left = Expr::Index {
+                    object: Box::new(left),
+                    index: Box::new(index),
                     span: Span::new(self.file, start, close.span.end),
                 };
                 continue;
@@ -1154,6 +1220,13 @@ pub struct StructDeclaration {
     pub span: Span,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnumDeclaration {
+    pub name: String,
+    pub variants: Vec<String>,
+    pub span: Span,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1200,6 +1273,13 @@ fn main() { let p = Vector2 { x: 10, y: 20 } }",
     }
 
     #[test]
+    fn parses_array_index_expressions() {
+        let result = parse(FileId(0), "fn main() { let value = numbers[0] }");
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert!(result.program.functions.len() == 1);
+    }
+
+    #[test]
     fn parses_associated_type_declarations() {
         let result = parse(FileId(0), "trait Container { type Item }");
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
@@ -1233,6 +1313,25 @@ impl Numeric for i32 { }",
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(result.program.impls.len(), 1);
         assert_eq!(result.program.impls[0].trait_name, "Numeric");
+    }
+
+    #[test]
+    fn parses_enum_and_rejects_match_lowering() {
+        let enum_result = parse(FileId(0), "enum State { Idle, Running, Dead }");
+        assert!(
+            enum_result.diagnostics.is_empty(),
+            "{:?}",
+            enum_result.diagnostics
+        );
+        assert_eq!(enum_result.program.enums.len(), 1);
+
+        let match_result = parse(FileId(0), "fn main() { match state { Idle => 1 } }");
+        assert!(
+            match_result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT2007")
+        );
     }
 
     #[test]

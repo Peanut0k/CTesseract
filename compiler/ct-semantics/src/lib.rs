@@ -72,6 +72,30 @@ pub fn check(program: &Program) -> SemanticsOutput {
             .insert(declaration.name.clone(), fields);
     }
 
+    let mut enum_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for declaration in &program.enums {
+        if !enum_names.insert(declaration.name.clone()) {
+            checker.diagnostics.push(Diagnostic::error(
+                "CT5017",
+                format!("duplicate enum '{}'", declaration.name),
+                Some(declaration.span),
+            ));
+        }
+        let mut variants: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for variant in &declaration.variants {
+            if !variants.insert(variant.clone()) {
+                checker.diagnostics.push(Diagnostic::error(
+                    "CT5018",
+                    format!(
+                        "duplicate variant '{}' in enum '{}'",
+                        variant, declaration.name
+                    ),
+                    Some(declaration.span),
+                ));
+            }
+        }
+    }
+
     let mut implementations: std::collections::HashSet<(String, String)> =
         std::collections::HashSet::new();
     for implementation in &program.impls {
@@ -881,6 +905,38 @@ impl Checker {
                     span: *span,
                 })
             }
+            Expr::Index {
+                object,
+                index,
+                span,
+            } => {
+                let object = self.check_expr(object, scope, locals)?;
+                let index = self.check_expr(index, scope, locals)?;
+                let element_type = match object.ty() {
+                    Type::Array(inner, _) => (**inner).clone(),
+                    _ => {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CT3017",
+                            "indexing requires an array type",
+                            Some(*span),
+                        ));
+                        Type::Error
+                    }
+                };
+                if !index.ty().is_integer() {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CT3018",
+                        "array index must be an integer",
+                        Some(*span),
+                    ));
+                }
+                Some(TirExpr::Index {
+                    object: Box::new(object),
+                    index: Box::new(index),
+                    ty: element_type,
+                    span: *span,
+                })
+            }
             Expr::Member { object, name, span } => {
                 let object = self.check_expr(object, scope, locals)?;
                 let field_type = match object.ty() {
@@ -1113,6 +1169,18 @@ impl Numeric for i32 { }",
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == "CT5007")
+        );
+    }
+
+    #[test]
+    fn reports_duplicate_enum_variants() {
+        let parsed = parse(FileId(0), "enum State { Idle, Idle, Dead }");
+        let checked = check(&parsed.program);
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "CT5018")
         );
     }
 

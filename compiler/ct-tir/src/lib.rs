@@ -52,6 +52,12 @@ pub enum TirExpr {
         ty: Type,
         span: Span,
     },
+    Index {
+        object: Box<TirExpr>,
+        index: Box<TirExpr>,
+        ty: Type,
+        span: Span,
+    },
 }
 
 impl TirExpr {
@@ -63,7 +69,8 @@ impl TirExpr {
             | TirExpr::Binary { ty, .. }
             | TirExpr::Call { ty, .. }
             | TirExpr::Member { ty, .. }
-            | TirExpr::StructLiteral { ty, .. } => ty,
+            | TirExpr::StructLiteral { ty, .. }
+            | TirExpr::Index { ty, .. } => ty,
         }
     }
 }

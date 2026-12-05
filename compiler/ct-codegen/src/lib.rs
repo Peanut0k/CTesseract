@@ -418,6 +418,9 @@ fn emit_expr(expression: &TirExpr) -> Result<String, String> {
             let arguments: Result<Vec<_>, _> = arguments.iter().map(emit_expr).collect();
             Ok(format!("{callee}({})", arguments?.join(", ")))
         }
+        TirExpr::Index { object, index, .. } => {
+            Ok(format!("({})[{}]", emit_expr(object)?, emit_expr(index)?))
+        }
         TirExpr::Member { object, name, .. } => {
             Ok(format!("({}).{}", emit_expr(object)?, c_name(name)))
         }

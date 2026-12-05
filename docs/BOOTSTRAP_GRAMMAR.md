@@ -84,4 +84,4 @@ Binary operators use a Pratt parser with an explicit precedence table. Simple mu
 
 ## Deliberately deferred
 
-The bootstrap frontend does not yet implement structs/classes/interfaces/impl blocks, patterns, macros, attributes, full type syntax, complete contextual newline rules, arrays, full generics, or ownership-dependent type relationships. Control-flow statements, assignment, local semantic/type checking, TIR-H construction, and native bootstrap code generation are implemented for their documented subset. These boundaries are implementation status, not changes to the language design.
+The bootstrap frontend now implements nominal struct declarations/literals/field access/mutation and basic trait/interface/impl syntax; it does not yet implement classes, full inheritance, patterns, macros, attributes, full type type syntax, complete contextual newline rules, arrays, full generics, or ownership/lifetime completeness. Control-flow statements, assignment, local semantic/type checking, TIR-H construction, and native bootstrap code generation are implemented for their documented subset. These boundaries are implementation status, not changes to the language design.

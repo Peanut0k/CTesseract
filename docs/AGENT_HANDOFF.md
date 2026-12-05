@@ -2,7 +2,7 @@
 
 **Repository:** C Tesseract
 **Current branch:** `main`
-**Current release direction:** v0.3 type-system foundations
+**Current release direction:** v0.5/roadmap through v0.8 foundations
 **Current validated implementation:** associated-type binding validation
 **Implementation language:** Rust stable
 **Native backend:** GCC lowering to C for the Linux x86-64 bootstrap target
@@ -345,10 +345,10 @@ Known bootstrap limitations:
 - Generic constraints are syntax/semantic validation foundations, not specialization.
 - Trait/interface declarations do not implement dispatch or requirements.
 - Associated types are recorded syntactically but not resolved by type identities.
-- Arrays/indexing are not implemented.
+- Array types and postfix indexing syntax are implemented as bootstrap foundations.
 - Nominal struct declarations, struct literals, field access and mutation, C layout generation, and field diagnostics are implemented; methods and inheritance remain ahead.
-- For-loops are not implemented.
-- Match patterns are not implemented.
+- C-style for-loops are implemented; collection for-loops remain unsupported.
+- Enum declarations and match diagnostics are foundations; full pattern lowering remains unsupported.
 - Optional/Result propagation is not implemented.
 - Incremental compilation is not fully integrated.
 
@@ -425,7 +425,7 @@ Current state:
 - v0.1: bootstrap release foundation implemented.
 - v0.2: hardening implemented and in progress.
 - v0.3: foundational type-system models implemented; full type-system completion remains.
-- v0.4+: not implemented.
+- v0.4 nominal structs and basic ownership implemented; v0.5-v0.8 foundations implemented, full runtime/ecosystem implementations remain ahead.
 
 The project is past planning and has a working native bootstrap compiler, but it is still substantially below the complete D1 language specification and the v1.0 target.
 
@@ -440,3 +440,19 @@ Async/await are reserved and diagnosed until state-machine lowering exists. Task
 ## v0.6-v0.8 status
 
 v0.6 foundation: explicit diagnostics and capability models. v0.7 foundation: filesystem/network capability crates. v0.8 foundation: LSP/package/debugger status scaffolds. Full macros, reflection, networking, package registry, LSP transport, and debugger adapters remain unimplemented.
+
+
+## 15. Implementation Status Matrix
+
+| Area | Current status | Evidence |
+|---|---|---|
+| Lexer/parser | Bootstrap implemented | Handwritten lexer, recursive parser, Pratt expressions, control flow, structs, traits/interfaces/impl, C-style for |
+| Type system | Foundations implemented | Primitive types, inference, constraints, associated-type models, structural compatibility |
+| Ownership | Partial | Whole/field moves, immutable/mutable borrow conflict checks, Shared/Weak counters |
+| Structs | Bootstrap implemented | Declaration, literal construction, field access/mutation, C layout |
+| Async/concurrency | Reserved/foundation | Async/await diagnostics, task capability models, Send/Sync scaffolds |
+| Compile-time/macros/reflection | Reserved/foundation | Explicit unsupported diagnostics and capability environment |
+| Standard library | Partial/prototype | Core, strings, collections, io, filesystem/network capability scaffolds |
+| Developer ecosystem | Stubs/foundation | CLI, fmt/test/doc/bench; LSP/package/debugger capability stubs |
+| LLVM/backend targets | Not implemented | GCC C lowering only |
+| Full v1.0 conformance | Not implemented | No complete specification-conformance suite |

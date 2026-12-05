@@ -21,6 +21,7 @@ pub enum Type {
     String,
     Named(String),
     Reference { mutable: bool, inner: Box<Type> },
+    Array(Box<Type>, Option<u64>),
     Shared(Box<Type>),
     Weak(Box<Type>),
     Future(Box<Type>),
@@ -109,6 +110,7 @@ impl TypeEnvironment {
             Type::Generic(name) | Type::Named(name) => {
                 self.resolve(name).cloned().unwrap_or_else(|| ty.clone())
             }
+            Type::Array(inner, length) => Type::Array(Box::new(self.substitute(inner)), *length),
             Type::Reference { mutable, inner } => Type::Reference {
                 mutable: *mutable,
                 inner: Box::new(self.substitute(inner)),

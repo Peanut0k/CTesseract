@@ -112,3 +112,7 @@ v0.5 has reserved syntax and runtime capability foundations for async/await, thr
 ## v0.6-v0.8 foundations
 
 v0.6 reserves compile-time, macro, and reflection constructs with explicit unsupported diagnostics and capability-controlled compile-time environment models. v0.7 adds filesystem/network capability scaffolds. v0.8 adds LSP, package, and debugger capability stubs. Full implementations remain future milestones.
+
+## v0.9 core backlog
+
+Array index syntax, enum declarations, and explicit match unsupported diagnostics are now in the bootstrap implementation. LLVM, full pattern lowering, full collections, ABI conformance, and target expansion remain ahead.
