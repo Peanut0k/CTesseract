@@ -32,6 +32,18 @@ The parser recovers at statement and top-level boundaries to report more than on
 
 The next implementation stages add name resolution, type representation/checking, ownership analysis, typed IR, lowering, optimization, and an isolated LLVM backend. LLVM must not become a dependency of source handling, lexing, parsing, or type checking. The custom Tesseract IR remains the compiler's central representation.
 
+## Backend replacement preparation
+
+Backend behavior is isolated behind codegen/TIR boundaries:
+
+- GCC/C lowering is the current bootstrap native backend.
+- `BackendKind::GccC` and `AbiMetadata { stable: false }` identify bootstrap-only output.
+- LLVM must consume TIR and emit independent target output.
+- LLVM implementation must not alter lexer, parser or semantic crates.
+- GCC remains an explicit fallback only after LLVM and stable ABI verification are complete.
+
+Normative ABI and LLVM release gates are tracked in `docs/NORMATIVE_V1_PREP.md`.
+
 ## Safety and quality rules
 
 - Rust unsafe code is forbidden at workspace level unless a narrowly reviewed future decision changes that rule.

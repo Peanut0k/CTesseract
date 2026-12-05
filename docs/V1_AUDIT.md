@@ -88,6 +88,10 @@ v1.0 may be marked ready only when all of the following are true:
 - Full workspace tests, clippy, conformance, native smoke tests and release checks pass reproducibly.
 - Documentation and implementation status agree.
 
+## Normative v1 Preparation
+
+`docs/NORMATIVE_V1_PREP.md` is the implementation checklist for LLVM, stable ABI, async/ownership/collections, conformance and incremental compilation. It must remain incomplete until each release gate passes.
+
 ## Bootstrap v1 Release Gate
 
 The repository provides a reproducible bootstrap v1 gate through `ct release-check`. It validates GCC availability, conformance fixtures, TIR verification, and a native smoke run. This gate does not make GCC/C a normative stable ABI or implement LLVM, full async, complete ownership, or the complete v1.0 language.

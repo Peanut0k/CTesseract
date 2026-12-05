@@ -26,6 +26,8 @@ jobs:
         run: cargo test --workspace
       - name: Smoke-test the CLI
         run: cargo run -p ct -- examples/hello.ct
+      - name: Run bootstrap v1 release gate
+        run: cargo run -p ct -- release-check
       - name: Smoke-test frontend and native backend
         run: |
           cargo run -p ct -- check examples/hello.ct
